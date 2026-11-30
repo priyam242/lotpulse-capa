@@ -21,3 +21,4 @@ static/*/dist/
 *.mp4
 security-audit-artifacts/
 *.log
+output.txt
