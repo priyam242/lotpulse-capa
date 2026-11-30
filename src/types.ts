@@ -106,7 +106,9 @@ export interface BlastRadiusGraphResponse {
 export type AuditEventType =
   | 'SCENARIO_SEEDED'
   | 'STATUS_UPDATED'
-  | 'CASCADE_QUARANTINE';
+  | 'CASCADE_QUARANTINE'
+  | 'CAPA_PLAN_CREATED'
+  | 'FDA_DOSSIER_GENERATED';
 
 export interface ComplianceAuditRecord {
   id: string;
@@ -142,4 +144,103 @@ export interface QuarantineCascadeResponse {
   auditRecord: ComplianceAuditRecord;
   quarantinedLotIds: string[];
   commentedIssueKeys: string[];
+}
+
+export interface CapaPlanIssueRef {
+  issueKey: string;
+  issueId: string;
+  summary: string;
+  phase: 'ROOT_CAUSE_CAPA' | 'EFFECTIVENESS_CHECK';
+  status: string;
+}
+
+export interface CapaInvestigationPlanRecord {
+  id: string;
+  createdAt: string;
+  projectKey: string;
+  rootLotId: string;
+  linkedRecallIssueKey: string;
+  title: string;
+  ownerNotes: string;
+  createdIssues: CapaPlanIssueRef[];
+}
+
+export interface FdaDossierRecord {
+  id: string;
+  createdAt: string;
+  projectKey: string;
+  rootLotId: string;
+  pageId: string;
+  title: string;
+  spaceId: string;
+  spaceKey: string;
+  spaceName: string;
+  url: string;
+  auditHeadHash: string;
+  downstreamCount: number;
+  exposedPacks: number;
+}
+
+export interface ConfluenceSpaceSummary {
+  id: string;
+  key: string;
+  name: string;
+  type: string;
+}
+
+export interface CrossSpaceSignal {
+  issueKey: string;
+  projectKey: string;
+  summary: string;
+  status: string;
+  issueType: string;
+  updatedAt: string;
+  relationType: 'ISSUE_LINK' | 'BATCH_CORRELATION' | 'WAREHOUSE_SIGNAL';
+  matchedLots: string[];
+}
+
+export interface TeamworkGraphNode {
+  id: string;
+  product: 'JIRA_QUALITY' | 'JIRA_INVENTORY' | 'CONFLUENCE';
+  kind: 'LOT' | 'INV_SIGNAL' | 'CAPA_TASK' | 'FDA_DOSSIER';
+  label: string;
+  subtitle: string;
+  status: string;
+  url: string;
+  keyOrId: string;
+}
+
+export interface TeamworkGraphEdge {
+  id: string;
+  fromId: string;
+  toId: string;
+  relation: string;
+}
+
+export interface TeamworkGraphContextResponse {
+  projectKey: string;
+  projectName: string;
+  siteUrl: string;
+  rootLotId: string;
+  seeded: boolean;
+  confluenceReady: boolean;
+  confluenceError?: string;
+  confluenceSpaces: ConfluenceSpaceSummary[];
+  invSignals: CrossSpaceSignal[];
+  capaPlans: CapaInvestigationPlanRecord[];
+  dossiers: FdaDossierRecord[];
+  nodes: TeamworkGraphNode[];
+  edges: TeamworkGraphEdge[];
+  lastRefreshedAt: string;
+}
+
+export interface CreateCapaPlanResponse {
+  plan: CapaInvestigationPlanRecord;
+  auditRecord: ComplianceAuditRecord;
+}
+
+export interface GenerateFdaDossierResponse {
+  dossier: FdaDossierRecord;
+  auditRecord: ComplianceAuditRecord;
+  commentedIssueKey: string | null;
 }

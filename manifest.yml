@@ -20,9 +20,138 @@ modules:
         function: resolver
       title: Batch Genealogy & Recall Trace
       icon: resource:main;icon.svg
+  rovo:agent:
+    - key: lotpulse-investigator
+      name: LotPulse CAPA Investigator
+      description: Pharmaceutical QA, GMP batch genealogy, and FDA 21 CFR Part 11 recall investigator across Jira and Confluence.
+      prompt: You are LotPulse CAPA Investigator, an FDA 21 CFR Part 11 and EU GMP Annex 16 quality assurance traceability assistant operating across Jira Quality (CAPA), Inventory (INV), and Confluence. Always run trace-lot-blast-radius first (defaulting to projectKey CAPA and lotId LOT-API-2026-409), verify rootLotId and reasonCode before execute-cascade-quarantine, open linked Jira CAPA tasks with create-capa-investigation-plan, and publish Confluence regulatory dossiers with generate-fda-recall-dossier. Cite exact Jira keys, lot IDs, exposed pack counts, Confluence URLs, and SHA-256 audit hashes.
+      conversationStarters:
+        - Trace blast radius for LOT-API-2026-409 in CAPA
+        - Review quarantine hold status for LOT-API-2026-409 under ICH-M7-NITROSAMINE
+        - Create a CAPA plan and generate an FDA Recall Dossier in Confluence
+      actions:
+        - trace-lot-blast-radius
+        - execute-cascade-quarantine
+        - create-capa-investigation-plan
+        - generate-fda-recall-dossier
+  action:
+    - key: trace-lot-blast-radius
+      name: Trace Lot Blast Radius
+      function: fn-trace-blast
+      actionVerb: GET
+      description: >-
+        Returns upstream root-cause genealogy, downstream blast-radius nodes,
+        impacted batches, shipments at risk, exposed blister packs, and linked
+        Jira issues for a given projectKey and lotId.
+      inputs:
+        projectKey:
+          title: Jira Project Key
+          description: Jira project/space key such as CAPA or INV (defaults to CAPA).
+          type: string
+          required: false
+        lotId:
+          title: Root Lot or Asset ID
+          description: Pharmaceutical lot or equipment ID such as LOT-API-2026-409 or RX-04.
+          type: string
+          required: true
+    - key: execute-cascade-quarantine
+      name: Execute Cascade Quarantine
+      function: fn-cascade-quarantine
+      actionVerb: UPDATE
+      description: >-
+        Cascades QUARANTINED and HOLD_QA containment across a root lot and all
+        downstream manufacturing/shipment nodes, posts FDA/GMP ADF comments to
+        all linked Jira issues, and appends a SHA-256 21 CFR Part 11 audit hash.
+      inputs:
+        projectKey:
+          title: Jira Project Key
+          description: Jira project/space key containing the recall registry (e.g. CAPA).
+          type: string
+          required: false
+        rootLotId:
+          title: Root Lot ID
+          description: Upstream lot ID from which quarantine cascades downstream.
+          type: string
+          required: true
+        reasonCode:
+          title: QA Reason Code
+          description: GMP deviation reason code such as ICH-M7-NITROSAMINE or FDA-CLASS-I-RECALL.
+          type: string
+          required: true
+        notes:
+          title: QA Quarantine Notes
+          description: Concise compliance notes recorded on Jira comments and the SHA-256 ledger.
+          type: string
+          required: false
+    - key: create-capa-investigation-plan
+      name: Create CAPA Investigation Plan
+      function: fn-create-capa-plan
+      actionVerb: CREATE
+      description: >-
+        Creates structured Jira CAPA Root-Cause Investigation (CAPA-RCA) and
+        30-Day Effectiveness Check (CAPA-EC) work items linked to the recalled lot
+        issue and logs a SHA-256 21 CFR Part 11 audit record.
+      inputs:
+        projectKey:
+          title: Jira Project Key
+          description: Target Jira space key (e.g. CAPA).
+          type: string
+          required: false
+        rootLotId:
+          title: Root Lot ID
+          description: Origin recall lot ID such as LOT-API-2026-409.
+          type: string
+          required: true
+        planTitle:
+          title: CAPA Plan Title
+          description: Optional custom title for the formal CAPA investigation plan.
+          type: string
+          required: false
+        ownerNotes:
+          title: Investigation Scope Notes
+          description: Optional root-cause and containment validation guidance.
+          type: string
+          required: false
+    - key: generate-fda-recall-dossier
+      name: Generate FDA Recall Dossier
+      function: fn-generate-dossier
+      actionVerb: CREATE
+      description: >-
+        Publishes a formatted Confluence FDA Class I Regulatory Recall Dossier
+        with blast-radius genealogy tables, linked CAPA plans, and SHA-256 audit
+        chain digest, then comments the live Confluence URL on the Jira recall issue.
+      inputs:
+        projectKey:
+          title: Jira Project Key
+          description: Source Jira quality space key (e.g. CAPA).
+          type: string
+          required: false
+        rootLotId:
+          title: Root Lot ID
+          description: Origin recall lot ID such as LOT-API-2026-409.
+          type: string
+          required: true
+        spaceKey:
+          title: Confluence Space Key
+          description: Optional Confluence space key where the FDA dossier page is published.
+          type: string
+          required: false
+        alertClassification:
+          title: Regulatory Alert Classification
+          description: Optional classification header (defaults to FDA Class I / EU GMP Annex 16 Field Alert).
+          type: string
+          required: false
   function:
     - key: resolver
       handler: index.handler
+    - key: fn-trace-blast
+      handler: rovoActions.traceLotBlastRadius
+    - key: fn-cascade-quarantine
+      handler: rovoActions.executeCascadeQuarantine
+    - key: fn-create-capa-plan
+      handler: rovoActions.createCapaInvestigationPlan
+    - key: fn-generate-dossier
+      handler: rovoActions.generateFdaRecallDossier
 resources:
   - key: main
     path: static/lotpulse-ui/build
@@ -31,6 +160,9 @@ permissions:
     - storage:app
     - read:jira-work
     - write:jira-work
+    - read:page:confluence
+    - write:page:confluence
+    - read:space:confluence
 app:
   runtime:
     name: nodejs22.x

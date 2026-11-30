@@ -2,20 +2,25 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { invoke, router, view } from '@forge/bridge';
 import { AuditTrailTab } from './AuditTrailTab';
 import { BlastRadiusGraph } from './BlastRadiusGraph';
+import { TeamworkRovoTab } from './TeamworkRovoTab';
 import {
   BlastRadiusGraphResponse,
   ComplianceAuditResponse,
+  CreateCapaPlanResponse,
+  FdaDossierRecord,
+  GenerateFdaDossierResponse,
   IssueGenealogyResponse,
   LotNodeType,
   LotRecord,
   LotRegistryState,
   QuarantineCascadeResponse,
   QuarantineStatus,
-  RecallSeverity
+  RecallSeverity,
+  TeamworkGraphContextResponse
 } from './types';
 
 type ModuleSurface = 'globalPage' | 'projectPage' | 'issuePanel';
-type WorkspaceTab = 'overview' | 'graph' | 'audit';
+type WorkspaceTab = 'overview' | 'graph' | 'audit' | 'teamwork';
 
 interface ForgeContext {
   moduleKey?: string;
@@ -60,6 +65,13 @@ function getJiraIssueUrl(siteUrl: string, issueKey: string): string {
   return `${cleanSite}/browse/${issueKey}`;
 }
 
+function openExternalUrl(event: React.MouseEvent<HTMLAnchorElement>, url: string): void {
+  event.preventDefault();
+  router.open(url).catch(() => {
+    window.open(url, '_blank', 'noopener,noreferrer');
+  });
+}
+
 function openJiraIssue(
   event: React.MouseEvent<HTMLAnchorElement>,
   siteUrl: string,
@@ -92,6 +104,9 @@ export default function App() {
   const [loading, setLoading] = useState<boolean>(true);
   const [seeding, setSeeding] = useState<boolean>(false);
   const [quarantining, setQuarantining] = useState<boolean>(false);
+  const [creatingCapa, setCreatingCapa] = useState<boolean>(false);
+  const [generatingDossier, setGeneratingDossier] = useState<boolean>(false);
+  const [teamworkLoading, setTeamworkLoading] = useState<boolean>(false);
   const [updatingLotId, setUpdatingLotId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [banner, setBanner] = useState<string | null>(null);
@@ -99,6 +114,7 @@ export default function App() {
   const [workspace, setWorkspace] = useState<LotRegistryState | null>(null);
   const [graphData, setGraphData] = useState<BlastRadiusGraphResponse | null>(null);
   const [auditData, setAuditData] = useState<ComplianceAuditResponse | null>(null);
+  const [teamworkData, setTeamworkData] = useState<TeamworkGraphContextResponse | null>(null);
   const [issueData, setIssueData] = useState<IssueGenealogyResponse | null>(null);
 
   const [panelReasonCode, setPanelReasonCode] = useState<string>(PANEL_REASON_CODES[0]);
@@ -113,20 +129,27 @@ export default function App() {
       setSelectedProjectKey(ws.projectKey);
 
       const focusLot = rootLotOverride || selectedRootLotId || 'LOT-API-2026-409';
-      const [graph, audit] = await Promise.all([
+      const [graph, audit, twg] = await Promise.all([
         callResolver<BlastRadiusGraphResponse>('getBlastRadiusGraph', {
           projectKey: ws.projectKey,
           rootLotId: focusLot
         }),
         callResolver<ComplianceAuditResponse>('getComplianceAuditLog', {
           projectKey: ws.projectKey
-        })
+        }),
+        callResolver<TeamworkGraphContextResponse>('getTeamworkGraphContext', {
+          projectKey: ws.projectKey,
+          rootLotId: focusLot
+        }).catch(() => null)
       ]);
       setGraphData(graph);
       if (graph.rootLotId) {
         setSelectedRootLotId(graph.rootLotId);
       }
       setAuditData(audit);
+      if (twg) {
+        setTeamworkData(twg);
+      }
     },
     [selectedRootLotId]
   );
@@ -319,6 +342,89 @@ export default function App() {
       setAuditData(audit);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to verify audit log.');
+    }
+  };
+
+  const handleRefreshTeamwork = async () => {
+    const targetProject = workspace?.projectKey || selectedProjectKey;
+    if (!targetProject) return;
+    setTeamworkLoading(true);
+    setError(null);
+    try {
+      const twg = await callResolver<TeamworkGraphContextResponse>('getTeamworkGraphContext', {
+        projectKey: targetProject,
+        rootLotId: selectedRootLotId
+      });
+      setTeamworkData(twg);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to refresh cross-space Teamwork Graph.');
+    } finally {
+      setTeamworkLoading(false);
+    }
+  };
+
+  const handleCreateCapaPlan = async (planTitle: string, ownerNotes: string) => {
+    if (!workspace) return;
+    setCreatingCapa(true);
+    setError(null);
+    try {
+      const res = await callResolver<CreateCapaPlanResponse>('createCapaActionPlan', {
+        projectKey: workspace.projectKey,
+        rootLotId: selectedRootLotId,
+        planTitle,
+        ownerNotes
+      });
+      const [twg, audit] = await Promise.all([
+        callResolver<TeamworkGraphContextResponse>('getTeamworkGraphContext', {
+          projectKey: workspace.projectKey,
+          rootLotId: selectedRootLotId
+        }),
+        callResolver<ComplianceAuditResponse>('getComplianceAuditLog', {
+          projectKey: workspace.projectKey
+        })
+      ]);
+      setTeamworkData(twg);
+      setAuditData(audit);
+      setBanner(
+        `Created linked Jira CAPA tasks (${res.plan.createdIssues.map((i) => i.issueKey).join(', ')}) and appended SHA-256 audit #${res.auditRecord.sequence}.`
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to create CAPA investigation plan.');
+    } finally {
+      setCreatingCapa(false);
+    }
+  };
+
+  const handleGenerateDossier = async (spaceKey: string): Promise<FdaDossierRecord | null> => {
+    if (!workspace) return null;
+    setGeneratingDossier(true);
+    setError(null);
+    try {
+      const res = await callResolver<GenerateFdaDossierResponse>('generateFdaRecallDossier', {
+        projectKey: workspace.projectKey,
+        rootLotId: selectedRootLotId,
+        spaceKey
+      });
+      const [twg, audit] = await Promise.all([
+        callResolver<TeamworkGraphContextResponse>('getTeamworkGraphContext', {
+          projectKey: workspace.projectKey,
+          rootLotId: selectedRootLotId
+        }),
+        callResolver<ComplianceAuditResponse>('getComplianceAuditLog', {
+          projectKey: workspace.projectKey
+        })
+      ]);
+      setTeamworkData(twg);
+      setAuditData(audit);
+      setBanner(
+        `Published Confluence FDA Recall Dossier #${res.dossier.pageId} in space ${res.dossier.spaceKey} and signed SHA-256 audit #${res.auditRecord.sequence}.`
+      );
+      return res.dossier;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to generate Confluence FDA dossier.');
+      return null;
+    } finally {
+      setGeneratingDossier(false);
     }
   };
 
@@ -624,6 +730,16 @@ export default function App() {
             {auditData?.records.length ?? 0}
           </span>
         </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'teamwork'}
+          className={`lp-tab ${activeTab === 'teamwork' ? 'lp-tab--active' : ''}`}
+          onClick={() => setActiveTab('teamwork')}
+        >
+          Teamwork Graph &amp; Rovo CAPA
+          <span className="lp-tab-count">{teamworkData?.nodes.length ?? 0}</span>
+        </button>
       </nav>
 
       {error && (
@@ -868,6 +984,24 @@ export default function App() {
           projectKey={projectKey}
           loading={loading}
           onRefresh={() => void handleRefreshAudit()}
+        />
+      )}
+
+      {activeTab === 'teamwork' && (
+        <TeamworkRovoTab
+          contextData={teamworkData}
+          projectKey={projectKey}
+          rootLotId={selectedRootLotId}
+          siteUrl={siteUrl}
+          seeded={Boolean(workspace?.seeded)}
+          loading={teamworkLoading}
+          creatingCapa={creatingCapa}
+          generatingDossier={generatingDossier}
+          onRefresh={() => void handleRefreshTeamwork()}
+          onCreateCapaPlan={handleCreateCapaPlan}
+          onGenerateDossier={handleGenerateDossier}
+          onOpenExternalUrl={openExternalUrl}
+          onNotify={(msg) => setBanner(msg)}
         />
       )}
     </div>
