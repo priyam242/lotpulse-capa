@@ -1,4 +1,11 @@
 modules:
+  jira:globalPage:
+    - key: lotpulse-global-command
+      resource: main
+      resolver:
+        function: resolver
+      title: LotPulse CAPA Command
+      icon: resource:main;icon.svg
   jira:projectPage:
     - key: lotpulse-capa-command
       resource: main

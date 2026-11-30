@@ -1,4 +1,4 @@
-import { LotNodeType, QuarantineStatus, RecallSeverity } from './types';
+import { GenealogyEdge, LotNodeType, QuarantineStatus, RecallSeverity } from './types';
 
 export interface SeedLotTemplate {
   lotId: string;
@@ -15,6 +15,52 @@ export interface SeedLotTemplate {
   labels: string[];
   parentLotIds: string[];
   childLotIds: string[];
+}
+
+export interface SeedEdgeTemplate {
+  id: string;
+  fromLotId: string;
+  toLotId: string;
+  relation: GenealogyEdge['relation'];
+  processStep: string;
+}
+
+export const PHARMA_RECALL_EDGE_TEMPLATES: SeedEdgeTemplate[] = [
+  {
+    id: 'edge-api409-rx04',
+    fromLotId: 'LOT-API-2026-409',
+    toLotId: 'RX-04',
+    relation: 'FED_INTO',
+    processStep: 'Wet Granulation Charge (420 kg)'
+  },
+  {
+    id: 'edge-rx04-batch881',
+    fromLotId: 'RX-04',
+    toLotId: 'BATCH-AMOX-881',
+    relation: 'PROCESSED_INTO',
+    processStep: 'Campaign Run #1 · Compression & Blister'
+  },
+  {
+    id: 'edge-rx04-batch884',
+    fromLotId: 'RX-04',
+    toLotId: 'BATCH-AMOX-884',
+    relation: 'PROCESSED_INTO',
+    processStep: 'Campaign Run #2 · Compression & Blister'
+  },
+  {
+    id: 'edge-batch881-shp112',
+    fromLotId: 'BATCH-AMOX-881',
+    toLotId: 'SHP-GUJ-112',
+    relation: 'DISPATCHED_AS',
+    processStep: 'Cold-Chain Dispatch · 12,500 Packs'
+  }
+];
+
+export function buildCanonicalEdges(createdAt: string): GenealogyEdge[] {
+  return PHARMA_RECALL_EDGE_TEMPLATES.map((edge) => ({
+    ...edge,
+    createdAt
+  }));
 }
 
 export const PHARMA_RECALL_SCENARIO_LOTS: SeedLotTemplate[] = [
@@ -36,14 +82,14 @@ export const PHARMA_RECALL_SCENARIO_LOTS: SeedLotTemplate[] = [
     ],
     labels: ['lotpulse-capa', 'class-i-recall', 'api-raw-material'],
     parentLotIds: [],
-    childLotIds: ['RX-04', 'BATCH-AMOX-881', 'BATCH-AMOX-884']
+    childLotIds: ['RX-04']
   },
   {
     lotId: 'RX-04',
     name: 'Fluidized Bed Reactor & Granulator RX-04',
     nodeType: 'EQUIPMENT_UNIT',
     severity: 'CLASS_I',
-    quarantineStatus: 'QUARANTINED',
+    quarantineStatus: 'HOLD_QA',
     affectedUnits: 2,
     unitLabel: 'batches processed',
     facility: 'OSD Granulation Suite 2 — Baddi',
@@ -75,7 +121,7 @@ export const PHARMA_RECALL_SCENARIO_LOTS: SeedLotTemplate[] = [
       'Distribution Impact: 12,500 packs shipped under consignment SHP-GUJ-112; remaining 11,500 packs quarantined in Baddi Finished Goods Vault.'
     ],
     labels: ['lotpulse-capa', 'class-i-recall', 'finished-batch'],
-    parentLotIds: ['LOT-API-2026-409', 'RX-04'],
+    parentLotIds: ['RX-04'],
     childLotIds: ['SHP-GUJ-112']
   },
   {
@@ -83,7 +129,7 @@ export const PHARMA_RECALL_SCENARIO_LOTS: SeedLotTemplate[] = [
     name: 'Amoxicillin 500mg Film-Coated Tablets (Batch 884)',
     nodeType: 'FINISHED_BATCH',
     severity: 'CLASS_I',
-    quarantineStatus: 'QUARANTINED',
+    quarantineStatus: 'HOLD_QA',
     affectedUnits: 24000,
     unitLabel: 'blister packs',
     facility: 'OSD Packaging Line 2 — Baddi',
@@ -95,7 +141,7 @@ export const PHARMA_RECALL_SCENARIO_LOTS: SeedLotTemplate[] = [
       'Containment Status: 100% intercepted at Baddi QA Cage prior to commercial release. Pending destruction authorization.'
     ],
     labels: ['lotpulse-capa', 'quarantine-hold', 'finished-batch'],
-    parentLotIds: ['LOT-API-2026-409', 'RX-04'],
+    parentLotIds: ['RX-04'],
     childLotIds: []
   },
   {
