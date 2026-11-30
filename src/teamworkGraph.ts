@@ -235,6 +235,85 @@ async function discoverLiveConfluenceDossiers(params: {
   );
 }
 
+interface TeamworkGraphProbeResult {
+  twgApiUsed: boolean;
+  dataSource: 'TEAMWORK_GRAPH_API' | 'LIVE_REST_HYBRID';
+  twgNote: string;
+}
+
+async function probeTeamworkGraphApi(focusLotId: string): Promise<TeamworkGraphProbeResult> {
+  if (typeof api.asUser().requestTeamworkGraph !== 'function') {
+    return {
+      twgApiUsed: false,
+      dataSource: 'LIVE_REST_HYBRID',
+      twgNote: 'Live Jira JQL + Confluence v2 hybrid correlation (TWG GraphQL helper unavailable).'
+    };
+  }
+
+  const cypherQuery =
+    'MATCH (a)-[r]->(b) WHERE toUpper(a.title) CONTAINS $term OR toUpper(b.title) CONTAINS $term RETURN a.id AS sourceId, type(r) AS relType, b.id AS targetId LIMIT 15';
+
+  const graphqlQuery = `query LotPulseTwgCypher($cypherQuery: String!, $params: JSON) {
+    teamworkGraph {
+      cypherQuery(query: $cypherQuery, params: $params) {
+        nodes { id }
+        edges { type }
+      }
+    }
+  }`;
+
+  try {
+    const res = await api.asUser().requestTeamworkGraph(
+      graphqlQuery,
+      { cypherQuery, params: { term: focusLotId.toUpperCase() } },
+      'LotPulseTwgCypher'
+    );
+
+    if (!res.ok) {
+      return {
+        twgApiUsed: false,
+        dataSource: 'LIVE_REST_HYBRID',
+        twgNote: `TWG GraphQL probe HTTP ${res.status}; correlated via live Jira + Confluence REST.`
+      };
+    }
+
+    const payload = (await res.json()) as {
+      data?: {
+        teamworkGraph?: {
+          cypherQuery?: {
+            nodes?: Array<{ id?: string }>;
+            edges?: Array<{ type?: string }>;
+          };
+        };
+      };
+      errors?: Array<{ message?: string }>;
+    };
+
+    if (payload.errors && payload.errors.length > 0) {
+      return {
+        twgApiUsed: false,
+        dataSource: 'LIVE_REST_HYBRID',
+        twgNote: `Live Jira + Confluence REST correlation (${payload.errors[0]?.message ?? 'TWG EAP restricted on site'}).`
+      };
+    }
+
+    const nodeCount = payload.data?.teamworkGraph?.cypherQuery?.nodes?.length ?? 0;
+    const edgeCount = payload.data?.teamworkGraph?.cypherQuery?.edges?.length ?? 0;
+    return {
+      twgApiUsed: true,
+      dataSource: 'TEAMWORK_GRAPH_API',
+      twgNote: `Atlassian requestTeamworkGraph GraphQL active (${nodeCount} TWG nodes, ${edgeCount} edges).`
+    };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'TWG request error';
+    return {
+      twgApiUsed: false,
+      dataSource: 'LIVE_REST_HYBRID',
+      twgNote: `Live Jira + Confluence REST correlation (TWG fallback: ${msg.slice(0, 80)}).`
+    };
+  }
+}
+
 export async function getTeamworkGraphContextService(params: {
   context: ResolverContext;
   projectKey?: unknown;
@@ -274,12 +353,13 @@ export async function getTeamworkGraphContextService(params: {
   const storedDossiers =
     ((await kvs.get(dossiersKey(projectInfo.projectKey))) as FdaDossierRecord[] | undefined) ?? [];
 
-  const [invSignals, spaceProbe] = await Promise.all([
+  const [invSignals, spaceProbe, twgProbe] = await Promise.all([
     fetchCrossSpaceJiraSignals({
       primaryProjectKey: projectInfo.projectKey,
       lots
     }),
-    listConfluenceSpacesService()
+    listConfluenceSpacesService(),
+    probeTeamworkGraphApi(focusLotId)
   ]);
 
   const spacesById = new Map(
@@ -394,6 +474,9 @@ export async function getTeamworkGraphContextService(params: {
     seeded,
     confluenceReady: spaceProbe.confluenceReady,
     confluenceError: spaceProbe.error,
+    dataSource: twgProbe.dataSource,
+    twgApiUsed: twgProbe.twgApiUsed,
+    twgNote: twgProbe.twgNote,
     confluenceSpaces: spaceProbe.spaces,
     invSignals,
     capaPlans: storedPlans,

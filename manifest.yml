@@ -24,7 +24,7 @@ modules:
     - key: lotpulse-investigator
       name: LotPulse CAPA Investigator
       description: Pharmaceutical QA, GMP batch genealogy, and FDA 21 CFR Part 11 recall investigator across Jira and Confluence.
-      prompt: You are LotPulse CAPA Investigator, an FDA 21 CFR Part 11 and EU GMP Annex 16 quality assurance traceability assistant operating across Jira Quality (CAPA), Inventory (INV), and Confluence. Always run trace-lot-blast-radius first (defaulting to projectKey CAPA and lotId LOT-API-2026-409), verify rootLotId and reasonCode before execute-cascade-quarantine, open linked Jira CAPA tasks with create-capa-investigation-plan, and publish Confluence regulatory dossiers with generate-fda-recall-dossier. Cite exact Jira keys, lot IDs, exposed pack counts, Confluence URLs, and SHA-256 audit hashes.
+      prompt: You are LotPulse CAPA Investigator, an FDA 21 CFR Part 11 and EU GMP Annex 16 quality assurance traceability assistant operating across Jira Quality (CAPA), Inventory (INV), and Confluence. Always run trace-lot-blast-radius first (defaulting to projectKey CAPA and lotId LOT-API-2026-409), verify audit chain integrity with verify-audit-ledger-integrity, confirm rootLotId and reasonCode before execute-cascade-quarantine, open linked Jira CAPA tasks with create-capa-investigation-plan, and publish Confluence regulatory dossiers with generate-fda-recall-dossier. Cite exact Jira keys, lot IDs, exposed pack counts, Confluence URLs, and SHA-256 audit hashes.
       conversationStarters:
         - Trace blast radius for LOT-API-2026-409 in CAPA
         - Review quarantine hold status for LOT-API-2026-409 under ICH-M7-NITROSAMINE
@@ -34,6 +34,16 @@ modules:
         - execute-cascade-quarantine
         - create-capa-investigation-plan
         - generate-fda-recall-dossier
+        - verify-audit-ledger-integrity
+  rovo:mcp:
+    - key: lotpulse-capa-mcp
+      name: LotPulse CAPA MCP
+      tools:
+        - trace-lot-blast-radius
+        - execute-cascade-quarantine
+        - create-capa-investigation-plan
+        - generate-fda-recall-dossier
+        - verify-audit-ledger-integrity
   action:
     - key: trace-lot-blast-radius
       name: Trace Lot Blast Radius
@@ -141,6 +151,19 @@ modules:
           description: Optional classification header (defaults to FDA Class I / EU GMP Annex 16 Field Alert).
           type: string
           required: false
+    - key: verify-audit-ledger-integrity
+      name: Verify Audit Ledger Integrity
+      function: fn-verify-audit
+      actionVerb: GET
+      description: >-
+        Verifies the 21 CFR Part 11 SHA-256 hash chain across every audit entry
+        in a Jira space and returns chainValid, verifiedCount, and headHash.
+      inputs:
+        projectKey:
+          title: Jira Project Key
+          description: Jira project/space key such as CAPA or INV (defaults to CAPA).
+          type: string
+          required: false
   function:
     - key: resolver
       handler: index.handler
@@ -152,6 +175,8 @@ modules:
       handler: rovoActions.createCapaInvestigationPlan
     - key: fn-generate-dossier
       handler: rovoActions.generateFdaRecallDossier
+    - key: fn-verify-audit
+      handler: rovoActions.verifyAuditLedgerIntegrity
 resources:
   - key: main
     path: static/lotpulse-ui/build
@@ -159,10 +184,13 @@ permissions:
   scopes:
     - storage:app
     - read:jira-work
+    - read:jira-user
     - write:jira-work
     - read:page:confluence
     - write:page:confluence
     - read:space:confluence
+    - read:graph:issue:jira
+    - read:graph:page:confluence
 app:
   runtime:
     name: nodejs22.x

@@ -1,27 +1,40 @@
-LotPulse CAPA — Slice S02 + Universal Navigation Upgrade Results
-================================================================
-App ID: ari:cloud:ecosystem::app/c1b228e4-8281-40f8-853e-1abc71509863 (unchanged)
-Repository: https://github.com/priyam242/lotpulse-capa.git (branch: main)
-Commit: 70f2c35303bce465e9f124b6ed4d6704144ded6d
-Jira Site: https://one-atlas-crto.atlassian.net (environment: development, v2.1.0)
+LotPulse CAPA — Slice S04 Verified Execution Summary
+===================================================
 
-1. Manifest & Universal Navigation
-- Added `jira:globalPage` (`lotpulse-global-command`, title: "LotPulse CAPA Command", resource: `main`, resolver: `resolver`, icon: `resource:main;icon.svg`) in manifest.yml alongside `jira:projectPage` (`lotpulse-capa-command`) and `jira:issuePanel` (`lotpulse-batch-genealogy-panel`).
-- Preserved least-privilege scopes: `storage:app`, `read:jira-work`, `write:jira-work`.
-- Added Space Discovery via `/rest/api/3/project/search?maxResults=25` (defaulting to `CAPA` when launched from `jira:globalPage` without a project context, else first accessible space) and a top-header Space Selector dropdown.
-- Updated `seedDemoScenario` to dynamically resolve valid non-subtask issue types via `/rest/api/3/issue/createmeta/${projectKey}/issuetypes` (with project issueTypes fallback).
+App ID: ari:cloud:ecosystem::app/c1b228e4-8281-40f8-853e-1abc71509863
+Rovo MCP Endpoint: https://mcp.atlassian.com/forge/c1b228e4-8281-40f8-853e-1abc71509863
+Cloud Site: https://one-atlas-crto.atlassian.net (Environment: development, Version: 4.0.0)
 
-2. Slice S02 Backend & Frontend
-- Persisted directed genealogy edges (`LOT-API-2026-409 -> RX-04`, `RX-04 -> BATCH-AMOX-881`, `RX-04 -> BATCH-AMOX-884`, `BATCH-AMOX-881 -> SHP-GUJ-112`) in `@forge/kvs` with automatic backfill for previously seeded registries.
-- Implemented `getBlastRadiusGraph({ projectKey, rootLotId })`, `quarantineBlastRadius({ projectKey, rootLotId, reasonCode, notes })`, and `getComplianceAuditLog({ projectKey })` in src/index.ts.
-- Built clinical Atlassian light UI (3 tabs: Overview & Registry, Genealogy Blast-Radius Graph with interactive SVG DAG & Cascade Quarantine modal, 21 CFR Part 11 Audit Trail with SHA-256 chain verification & CSV export) plus quick downstream quarantine action inside `jira:issuePanel`.
-- Configured `@rollup/wasm-node` override in static/lotpulse-ui/package.json so `vite build` succeeds cleanly under Windows Application Control.
+1. Rovo MCP Module, 5th Action & Open-Source skill.md
+-----------------------------------------------------
+- manifest.yml:
+  - Added `rovo:mcp` module (`key: lotpulse-capa-mcp`, `name: LotPulse CAPA MCP`) exposing all 5 Forge actions.
+  - Added 5th action `verify-audit-ledger-integrity` (`function: fn-verify-audit`, `actionVerb: GET`, handler `rovoActions.verifyAuditLedgerIntegrity`) and wired it to both `rovo:agent` (`lotpulse-investigator`) and `rovo:mcp` (`lotpulse-capa-mcp`).
+  - Added required scopes (`read:jira-user`, `read:graph:issue:jira`, `read:graph:page:confluence`) alongside existing Jira, Confluence, and Forge KVS scopes.
+- D:\codegeist-2026\skill.md:
+  - Created open-source AI agent runbook documenting remote HTTP MCP JSON config (Claude Code, Cursor, Gemini CLI, Codex), 5-tool capability matrix, Atlassian Admin Connected Apps guidance, 21 CFR Part 11 recall invocation order, and safety guardrails.
 
-3. Verification & Deployment Outputs
-- npm run typecheck (`tsc --noEmit`): exited 0
-- npm run typecheck:ui (`tsc --noEmit`): exited 0
-- npm run build:ui (`vite build`): exited 0 (251 modules transformed; build/index.html, CSS & JS chunks emitted)
-- forge lint: exited 0 ("No issues found.")
-- forge deploy -e development: exited 0 ("Deployed LotPulse CAPA to the development environment.", version 2.1.0)
-- forge install --upgrade --site one-atlas-crto.atlassian.net --product jira --non-interactive -e development: exited 0 ("Your app in the development environment is at the latest in Jira on one-atlas-crto.atlassian.net.")
-- git push origin main: exited 0 (bb71622..70f2c35)
+2. Real Teamwork Graph API & Actor / Lot Ingestion Upgrades
+-----------------------------------------------------------
+- src/teamworkGraph.ts:
+  - Added `probeTeamworkGraphApi` invoking `api.asUser().requestTeamworkGraph(...)` (`LotPulseTwgCypher` query against `/graphql/twg`) with seamless fallback to live Jira JQL + Confluence v2 REST correlation and live UI telemetry (`dataSource`, `twgApiUsed`, `twgNote`).
+- src/capaService.ts & src/index.ts:
+  - Upgraded `fetchCurrentActor` to query `/rest/api/3/myself` (`read:jira-user` scope) so 21 CFR Part 11 audit records capture real Atlassian `displayName` + `accountId` (with safe fallback).
+  - Added shared `registerLotsService` backing both `registerCustomLot` and `importLotsBatch` resolvers: creates real Jira issues, links parent-to-child genealogy edges in `@forge/kvs` + Jira issue links, and appends signed `LOT_REGISTERED` SHA-256 audit entries.
+
+3. Clinical UI Upgrades (Custom UI React)
+-----------------------------------------
+- static/lotpulse-ui/src/McpSkillTab.tsx: Added 5th workspace tab (`Atlassian MCP & Skill.md`) showing the live MCP URL, 1-click Copy MCP JSON Config, 5-tool table, Admin Connected Apps tip, and Copy/Download `skill.md` actions.
+- static/lotpulse-ui/src/App.tsx: Added Custom Lot Registration & ERP Batch CSV Ingestion modal (`Single Custom Lot Form` + `ERP Batch CSV Import` with `.csv` upload and sample ERP CSV loader).
+- static/lotpulse-ui/src/AuditTrailTab.tsx & TeamworkRovoTab.tsx: Added `LOT_REGISTERED` audit event badge and live TWG API vs REST Hybrid telemetry status badge.
+
+4. Build, Lint, Deploy & Installation Checks
+--------------------------------------------
+- `npm run typecheck`: Passed (0 TypeScript errors)
+- `npm run typecheck:ui`: Passed (0 TypeScript errors)
+- `npm run build:ui`: Passed (Vite v6.4.6 built 253 modules in 2.79s)
+- `forge lint -e development`: 0 errors, 0 warnings, 1 scope approval (`MAJOR_VERSION_RULE`)
+- `forge deploy -e development --non-interactive --approve MAJOR_VERSION_RULE`: Deployed Version 4.0.0 cleanly (lint: No issues found; Runs on Atlassian eligible)
+- `forge install --upgrade --confirm-scopes` & `forge install list`:
+  - Jira (`6bb3b8b3-2bfe-4156-8ed5-0d25e32fe5c0`): development | Version 4 | Up-to-date
+  - Confluence (`9a3c2164-5f4c-4406-a804-2b18567e7c34`): development | Version 4 | Up-to-date

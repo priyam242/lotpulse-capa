@@ -3,7 +3,9 @@ import {
   executeQuarantineCascadeService,
   generateFdaRecallDossierService,
   getBlastRadiusGraphService,
-  ResolverContext
+  getComplianceAuditLogService,
+  ResolverContext,
+  resolveTargetProject
 } from './capaService';
 
 type RovoActionPayload = Record<string, unknown>;
@@ -152,5 +154,29 @@ export async function generateFdaRecallDossier(payload: RovoActionPayload, conte
     commentedIssueKey: result.commentedIssueKey ?? '',
     auditHeadHash: result.dossier.auditHeadHash,
     auditId: result.auditRecord.id
+  };
+}
+
+export async function verifyAuditLedgerIntegrity(
+  payload: RovoActionPayload,
+  context?: unknown
+) {
+  const ctx = extractContext(payload, context);
+  const requestedProject = strInput(payload, ['projectKey', 'spaceKey']) || 'CAPA';
+  const projectInfo = await resolveTargetProject(ctx, requestedProject);
+  const audit = await getComplianceAuditLogService(projectInfo.projectKey);
+  const latest =
+    audit.records.length > 0 ? audit.records[audit.records.length - 1] : null;
+
+  return {
+    projectKey: audit.projectKey,
+    chainValid: audit.chainValid,
+    verifiedCount: audit.verifiedCount,
+    recordCount: audit.records.length,
+    headHash: audit.headHash,
+    latestAuditId: latest?.id ?? '',
+    latestEventType: latest?.eventType ?? 'NONE',
+    latestActor: latest?.actorDisplayName ?? latest?.actorName ?? '',
+    latestTimestamp: latest?.timestamp ?? ''
   };
 }

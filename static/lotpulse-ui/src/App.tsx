@@ -2,11 +2,13 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { invoke, router, view } from '@forge/bridge';
 import { AuditTrailTab } from './AuditTrailTab';
 import { BlastRadiusGraph } from './BlastRadiusGraph';
+import { McpSkillTab } from './McpSkillTab';
 import { TeamworkRovoTab } from './TeamworkRovoTab';
 import {
   BlastRadiusGraphResponse,
   ComplianceAuditResponse,
   CreateCapaPlanResponse,
+  CustomLotInput,
   FdaDossierRecord,
   GenerateFdaDossierResponse,
   IssueGenealogyResponse,
@@ -16,11 +18,48 @@ import {
   QuarantineCascadeResponse,
   QuarantineStatus,
   RecallSeverity,
+  RegisterLotsResponse,
   TeamworkGraphContextResponse
 } from './types';
 
 type ModuleSurface = 'globalPage' | 'projectPage' | 'issuePanel';
-type WorkspaceTab = 'overview' | 'graph' | 'audit' | 'teamwork';
+type WorkspaceTab = 'overview' | 'graph' | 'audit' | 'teamwork' | 'mcp';
+
+const SAMPLE_ERP_CSV = `lotId,materialName,stage,parentLotId,affectedUnits,plantLocation,severity
+BATCH-AMOX-889,Amoxicillin 500mg Export Lot 889,FINISHED_BATCH,RX-04,18500,Baddi Unit II - Sterile Packaging,CLASS_I
+SHP-MUM-204,West Zone Oncology & Trauma Supply Dispatch,DISTRIBUTOR_SHIPMENT,BATCH-AMOX-889,9400,Mumbai Cold-Chain Hub MH-01,CLASS_I`;
+
+function parseErpCsvRows(rawCsv: string): CustomLotInput[] {
+  const lines = rawCsv
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0);
+  if (lines.length === 0) return [];
+
+  const firstCells = lines[0].split(',').map((c) => c.trim().toLowerCase());
+  const hasHeader = firstCells[0] === 'lotid' || firstCells[0] === 'lot_id';
+  const dataLines = hasHeader ? lines.slice(1) : lines;
+
+  return dataLines.map((line, idx) => {
+    const parts = line.split(',').map((p) => p.trim());
+    const [lotId, materialName, stage, parentLotId, unitsRaw, plantLocation, severity] = parts;
+    if (!lotId || !materialName) {
+      throw new Error(`CSV row ${idx + 1} is missing lotId or materialName.`);
+    }
+    const cleanStage = (stage || 'FINISHED_BATCH').toUpperCase() as LotNodeType;
+    const cleanSeverity = (severity || 'CLASS_II').toUpperCase() as RecallSeverity;
+    const affectedUnits = Number(unitsRaw || '0');
+    return {
+      lotId: lotId.toUpperCase(),
+      materialName,
+      nodeType: cleanStage,
+      parentLotId: parentLotId ? parentLotId.toUpperCase() : '',
+      affectedUnits: Number.isFinite(affectedUnits) ? affectedUnits : 0,
+      plantLocation: plantLocation || 'Primary GMP Manufacturing Facility',
+      severity: cleanSeverity
+    };
+  });
+}
 
 interface ForgeContext {
   moduleKey?: string;
@@ -108,6 +147,19 @@ export default function App() {
   const [generatingDossier, setGeneratingDossier] = useState<boolean>(false);
   const [teamworkLoading, setTeamworkLoading] = useState<boolean>(false);
   const [updatingLotId, setUpdatingLotId] = useState<string | null>(null);
+  const [registeringLots, setRegisteringLots] = useState<boolean>(false);
+  const [showIngestModal, setShowIngestModal] = useState<boolean>(false);
+  const [ingestMode, setIngestMode] = useState<'single' | 'csv'>('single');
+  const [customLotId, setCustomLotId] = useState<string>('BATCH-AMOX-892');
+  const [customMaterial, setCustomMaterial] = useState<string>(
+    'Amoxicillin + Clavulanate 625mg Batch 892'
+  );
+  const [customStage, setCustomStage] = useState<LotNodeType>('FINISHED_BATCH');
+  const [customParentLotId, setCustomParentLotId] = useState<string>('RX-04');
+  const [customUnits, setCustomUnits] = useState<string>('24000');
+  const [customPlant, setCustomPlant] = useState<string>('Baddi Unit II - Sterile Packaging');
+  const [customSeverity, setCustomSeverity] = useState<RecallSeverity>('CLASS_I');
+  const [csvText, setCsvText] = useState<string>(SAMPLE_ERP_CSV);
   const [error, setError] = useState<string | null>(null);
   const [banner, setBanner] = useState<string | null>(null);
 
@@ -428,6 +480,85 @@ export default function App() {
     }
   };
 
+  const handleSubmitCustomLot = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const targetKey = workspace?.projectKey || selectedProjectKey || 'CAPA';
+    setRegisteringLots(true);
+    setError(null);
+    try {
+      let res: RegisterLotsResponse;
+      if (ingestMode === 'single') {
+        const lotPayload: CustomLotInput = {
+          lotId: customLotId.trim().toUpperCase(),
+          materialName: customMaterial.trim(),
+          nodeType: customStage,
+          parentLotId: customParentLotId.trim().toUpperCase(),
+          affectedUnits: Number(customUnits || '0'),
+          plantLocation: customPlant.trim(),
+          severity: customSeverity
+        };
+        res = await callResolver<RegisterLotsResponse>('registerCustomLot', {
+          projectKey: targetKey,
+          lot: lotPayload
+        });
+      } else {
+        const parsedRows = parseErpCsvRows(csvText);
+        if (parsedRows.length === 0) {
+          throw new Error('Paste at least one CSV data row before importing.');
+        }
+        res = await callResolver<RegisterLotsResponse>('importLotsBatch', {
+          projectKey: targetKey,
+          lots: parsedRows
+        });
+      }
+
+      setWorkspace(res.registry);
+      const [graph, audit, twg] = await Promise.all([
+        callResolver<BlastRadiusGraphResponse>('getBlastRadiusGraph', {
+          projectKey: res.registry.projectKey,
+          rootLotId: selectedRootLotId
+        }),
+        callResolver<ComplianceAuditResponse>('getComplianceAuditLog', {
+          projectKey: res.registry.projectKey
+        }),
+        callResolver<TeamworkGraphContextResponse>('getTeamworkGraphContext', {
+          projectKey: res.registry.projectKey,
+          rootLotId: selectedRootLotId
+        })
+      ]);
+      setGraphData(graph);
+      setAuditData(audit);
+      setTeamworkData(twg);
+      setShowIngestModal(false);
+
+      if (res.createdLots.length === 0) {
+        setBanner(
+          `Skipped ${res.skippedLotIds.length} duplicate lot(s) (${res.skippedLotIds.join(', ')}) already present in ${res.registry.projectKey}.`
+        );
+      } else {
+        setBanner(
+          `Registered ${res.createdLots.length} lot(s) (${res.createdLots.map((l) => `${l.lotId} -> ${l.jiraIssueKey}`).join(', ')})${res.auditRecord ? ` and signed SHA-256 audit #${res.auditRecord.sequence}` : ''}.`
+        );
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to register custom / ERP lots.');
+    } finally {
+      setRegisteringLots(false);
+    }
+  };
+
+  const handleCsvFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setCsvText(reader.result);
+      }
+    };
+    reader.readAsText(file);
+  };
+
   const filteredLots = useMemo(() => {
     if (!workspace) return [];
     const q = searchTerm.trim().toLowerCase();
@@ -740,6 +871,16 @@ export default function App() {
           Teamwork Graph &amp; Rovo CAPA
           <span className="lp-tab-count">{teamworkData?.nodes.length ?? 0}</span>
         </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'mcp'}
+          className={`lp-tab ${activeTab === 'mcp' ? 'lp-tab--active' : ''}`}
+          onClick={() => setActiveTab('mcp')}
+        >
+          Atlassian MCP &amp; Skill.md
+          <span className="lp-tab-count">5</span>
+        </button>
       </nav>
 
       {error && (
@@ -821,6 +962,16 @@ export default function App() {
                   <option value="FINISHED_BATCH">Finished Tablet Batch</option>
                   <option value="DISTRIBUTOR_SHIPMENT">Hospital Shipment</option>
                 </select>
+                <button
+                  type="button"
+                  className="lp-btn lp-btn--secondary"
+                  onClick={() => {
+                    setIngestMode('single');
+                    setShowIngestModal(true);
+                  }}
+                >
+                  + Register Custom Lot / ERP CSV
+                </button>
               </div>
             </div>
 
@@ -1003,6 +1154,194 @@ export default function App() {
           onOpenExternalUrl={openExternalUrl}
           onNotify={(msg) => setBanner(msg)}
         />
+      )}
+
+      {activeTab === 'mcp' && (
+        <McpSkillTab
+          siteUrl={siteUrl}
+          projectKey={projectKey}
+          onNotify={(msg) => setBanner(msg)}
+        />
+      )}
+
+      {showIngestModal && (
+        <div className="lp-modal-backdrop" role="dialog" aria-modal="true" aria-label="Register Custom Lot or ERP CSV">
+          <div className="lp-modal lp-modal--wide">
+            <div className="lp-modal-header">
+              <h3 className="lp-modal-title">
+                Register Custom Lot / ERP Batch CSV ({projectKey})
+              </h3>
+            </div>
+            <form onSubmit={(e) => void handleSubmitCustomLot(e)}>
+              <div className="lp-modal-body">
+                <p className="lp-modal-copy">
+                  Creates real Jira issues in <strong>{projectKey}</strong>, links parent-to-child
+                  genealogy edges in Forge KVS, and appends a SHA-256 21 CFR Part 11 audit entry.
+                </p>
+
+                <div className="lp-mode-switch" role="group" aria-label="Ingestion Mode">
+                  <button
+                    type="button"
+                    className={`lp-mode-btn ${ingestMode === 'single' ? 'lp-mode-btn--active' : ''}`}
+                    onClick={() => setIngestMode('single')}
+                  >
+                    Single Custom Lot Form
+                  </button>
+                  <button
+                    type="button"
+                    className={`lp-mode-btn ${ingestMode === 'csv' ? 'lp-mode-btn--active' : ''}`}
+                    onClick={() => setIngestMode('csv')}
+                  >
+                    ERP Batch CSV Import
+                  </button>
+                </div>
+
+                {ingestMode === 'single' ? (
+                  <div className="lp-form-grid">
+                    <div className="lp-field">
+                      <label htmlFor="lp-cust-id" className="lp-field-label">Lot / Asset ID</label>
+                      <input
+                        id="lp-cust-id"
+                        className="lp-input"
+                        value={customLotId}
+                        onChange={(e) => setCustomLotId(e.target.value)}
+                        required
+                      />
+                    </div>
+                    <div className="lp-field">
+                      <label htmlFor="lp-cust-name" className="lp-field-label">Material / Batch Name</label>
+                      <input
+                        id="lp-cust-name"
+                        className="lp-input"
+                        value={customMaterial}
+                        onChange={(e) => setCustomMaterial(e.target.value)}
+                        required
+                      />
+                    </div>
+                    <div className="lp-field">
+                      <label htmlFor="lp-cust-stage" className="lp-field-label">GMP Stage</label>
+                      <select
+                        id="lp-cust-stage"
+                        className="lp-select"
+                        value={customStage}
+                        onChange={(e) => setCustomStage(e.target.value as LotNodeType)}
+                      >
+                        <option value="API_RAW_MATERIAL">API Raw Material</option>
+                        <option value="EQUIPMENT_UNIT">Reactor / Equipment</option>
+                        <option value="FINISHED_BATCH">Finished Tablet Batch</option>
+                        <option value="DISTRIBUTOR_SHIPMENT">Hospital Shipment</option>
+                      </select>
+                    </div>
+                    <div className="lp-field">
+                      <label htmlFor="lp-cust-parent" className="lp-field-label">Parent Lot ID (optional)</label>
+                      <input
+                        id="lp-cust-parent"
+                        className="lp-input"
+                        list="lp-parent-lots"
+                        value={customParentLotId}
+                        onChange={(e) => setCustomParentLotId(e.target.value)}
+                        placeholder="e.g. RX-04"
+                      />
+                      <datalist id="lp-parent-lots">
+                        {(workspace?.lots ?? []).map((l) => (
+                          <option key={l.lotId} value={l.lotId} />
+                        ))}
+                      </datalist>
+                    </div>
+                    <div className="lp-field">
+                      <label htmlFor="lp-cust-units" className="lp-field-label">Affected Units</label>
+                      <input
+                        id="lp-cust-units"
+                        type="number"
+                        min={0}
+                        className="lp-input"
+                        value={customUnits}
+                        onChange={(e) => setCustomUnits(e.target.value)}
+                      />
+                    </div>
+                    <div className="lp-field">
+                      <label htmlFor="lp-cust-sev" className="lp-field-label">Recall Severity</label>
+                      <select
+                        id="lp-cust-sev"
+                        className="lp-select"
+                        value={customSeverity}
+                        onChange={(e) => setCustomSeverity(e.target.value as RecallSeverity)}
+                      >
+                        <option value="CLASS_I">Class I — Critical</option>
+                        <option value="CLASS_II">Class II — Moderate</option>
+                        <option value="CLASS_III">Class III — Low</option>
+                      </select>
+                    </div>
+                    <div className="lp-field" style={{ gridColumn: '1 / -1' }}>
+                      <label htmlFor="lp-cust-plant" className="lp-field-label">Manufacturing Plant / Hub</label>
+                      <input
+                        id="lp-cust-plant"
+                        className="lp-input"
+                        value={customPlant}
+                        onChange={(e) => setCustomPlant(e.target.value)}
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <div className="lp-field">
+                    <div className="lp-twg-prompt-row">
+                      <label htmlFor="lp-erp-csv" className="lp-field-label">
+                        CSV Columns: <code>lotId,materialName,stage,parentLotId,affectedUnits,plantLocation,severity</code>
+                      </label>
+                      <div className="lp-twg-presets">
+                        <button
+                          type="button"
+                          className="lp-link-btn"
+                          onClick={() => setCsvText(SAMPLE_ERP_CSV)}
+                        >
+                          Load Sample ERP CSV
+                        </button>
+                        <label className="lp-link-btn" style={{ cursor: 'pointer' }}>
+                          Upload .csv
+                          <input
+                            type="file"
+                            accept=".csv,text/csv"
+                            style={{ display: 'none' }}
+                            onChange={handleCsvFileUpload}
+                          />
+                        </label>
+                      </div>
+                    </div>
+                    <textarea
+                      id="lp-erp-csv"
+                      className="lp-textarea"
+                      rows={5}
+                      value={csvText}
+                      onChange={(e) => setCsvText(e.target.value)}
+                    />
+                  </div>
+                )}
+              </div>
+
+              <div className="lp-modal-footer">
+                <button
+                  type="button"
+                  className="lp-btn lp-btn--secondary"
+                  disabled={registeringLots}
+                  onClick={() => setShowIngestModal(false)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="lp-btn lp-btn--primary"
+                  disabled={registeringLots}
+                >
+                  {registeringLots
+                    ? 'Creating Jira Issues & Signing Audit…'
+                    : ingestMode === 'single'
+                      ? 'Register Custom Lot'
+                      : 'Import ERP CSV Batch'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
     </div>
   );

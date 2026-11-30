@@ -127,9 +127,9 @@ export function TeamworkRovoTab({
               LotPulse CAPA Investigator (Rovo AI) &amp; Regulatory Automation
             </h2>
             <p className="lp-twg-subcopy">
-              4 live Rovo actions wired to Forge: <code>trace-lot-blast-radius</code>,{' '}
+              5 live Rovo &amp; MCP actions wired to Forge: <code>trace-lot-blast-radius</code>,{' '}
               <code>execute-cascade-quarantine</code>, <code>create-capa-investigation-plan</code>,{' '}
-              <code>generate-fda-recall-dossier</code>.
+              <code>generate-fda-recall-dossier</code>, <code>verify-audit-ledger-integrity</code>.
             </p>
           </div>
           <div className="lp-toolbar-controls">
@@ -323,8 +323,21 @@ export function TeamworkRovoTab({
               Quality lots &amp; CAPA plans (<code>{projectKey}</code>), and Confluence FDA
               dossiers.
             </p>
+            {contextData?.twgNote && (
+              <p className="lp-twg-subcopy" style={{ color: 'var(--lp-text-muted)' }}>
+                Telemetry: {contextData.twgNote}
+              </p>
+            )}
           </div>
-          <span className="lp-badge lp-badge--green">Live Jira + Confluence Graph</span>
+          <span
+            className={`lp-badge ${
+              contextData?.twgApiUsed ? 'lp-badge--purple' : 'lp-badge--green'
+            }`}
+          >
+            {contextData?.twgApiUsed
+              ? 'Teamwork Graph API Active'
+              : 'Live Jira + Confluence Hybrid'}
+          </span>
         </div>
 
         <div className="lp-twg-columns">

@@ -105,6 +105,7 @@ export interface BlastRadiusGraphResponse {
 
 export type AuditEventType =
   | 'SCENARIO_SEEDED'
+  | 'LOT_REGISTERED'
   | 'STATUS_UPDATED'
   | 'CASCADE_QUARANTINE'
   | 'CAPA_PLAN_CREATED'
@@ -225,6 +226,9 @@ export interface TeamworkGraphContextResponse {
   seeded: boolean;
   confluenceReady: boolean;
   confluenceError?: string;
+  dataSource?: 'TEAMWORK_GRAPH_API' | 'LIVE_REST_HYBRID';
+  twgApiUsed?: boolean;
+  twgNote?: string;
   confluenceSpaces: ConfluenceSpaceSummary[];
   invSignals: CrossSpaceSignal[];
   capaPlans: CapaInvestigationPlanRecord[];
@@ -243,4 +247,25 @@ export interface GenerateFdaDossierResponse {
   dossier: FdaDossierRecord;
   auditRecord: ComplianceAuditRecord;
   commentedIssueKey: string | null;
+}
+
+export interface CustomLotInput {
+  lotId: string;
+  materialName: string;
+  nodeType: LotNodeType;
+  parentLotId?: string;
+  affectedUnits: number;
+  unitLabel?: string;
+  plantLocation: string;
+  severity: RecallSeverity;
+  deviationCode?: string;
+  quarantineStatus?: QuarantineStatus;
+  summary?: string;
+}
+
+export interface RegisterLotsResponse {
+  registry: LotRegistryState;
+  createdLots: LotRecord[];
+  skippedLotIds: string[];
+  auditRecord: ComplianceAuditRecord | null;
 }

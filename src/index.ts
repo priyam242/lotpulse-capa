@@ -20,6 +20,7 @@ import {
   parseOrigin,
   postJiraAdfComment,
   refreshLiveJiraStatuses,
+  registerLotsService,
   registryKey,
   resolveCreatableIssueTypeId,
   ResolverContext,
@@ -32,12 +33,14 @@ import {
   BlastRadiusGraphResponse,
   ComplianceAuditResponse,
   CreateCapaPlanResponse,
+  CustomLotInput,
   GenerateFdaDossierResponse,
   IssueGenealogyResponse,
   LotRecord,
   LotRegistryState,
   QuarantineCascadeResponse,
   QuarantineStatus,
+  RegisterLotsResponse,
   TeamworkGraphContextResponse
 } from './types';
 
@@ -417,6 +420,38 @@ resolver.define('generateFdaRecallDossier', async (req): Promise<GenerateFdaDoss
       typeof req.payload?.alertClassification === 'string'
         ? req.payload.alertClassification
         : undefined
+  });
+});
+
+resolver.define('registerCustomLot', async (req): Promise<RegisterLotsResponse> => {
+  const context = (req.context ?? {}) as ResolverContext;
+  const lot = (req.payload?.lot ?? req.payload) as CustomLotInput;
+  if (!lot || typeof lot !== 'object' || typeof lot.lotId !== 'string') {
+    throw new Error('Missing lot payload with lotId.');
+  }
+
+  return registerLotsService({
+    context,
+    projectKey: req.payload?.projectKey,
+    lotsInput: [lot],
+    reasonCode: 'MANUAL-LOT-REGISTRATION',
+    sourceLabel: 'Custom Lot Registration Form'
+  });
+});
+
+resolver.define('importLotsBatch', async (req): Promise<RegisterLotsResponse> => {
+  const context = (req.context ?? {}) as ResolverContext;
+  const rawLots = req.payload?.lots;
+  if (!Array.isArray(rawLots) || rawLots.length === 0) {
+    throw new Error('Provide a non-empty lots array for ERP/CSV batch import.');
+  }
+
+  return registerLotsService({
+    context,
+    projectKey: req.payload?.projectKey,
+    lotsInput: rawLots as CustomLotInput[],
+    reasonCode: 'ERP-CSV-BATCH-IMPORT',
+    sourceLabel: 'ERP Batch CSV Ingestion'
   });
 });
 

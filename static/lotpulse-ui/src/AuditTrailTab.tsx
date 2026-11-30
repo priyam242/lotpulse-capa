@@ -10,6 +10,7 @@ interface AuditTrailTabProps {
 
 const EVENT_LABELS: Record<AuditEventType, { label: string; badgeClass: string }> = {
   SCENARIO_SEEDED: { label: 'Scenario Seeded', badgeClass: 'lp-badge lp-badge--blue' },
+  LOT_REGISTERED: { label: 'Lot / ERP Registered', badgeClass: 'lp-badge lp-badge--blue' },
   STATUS_UPDATED: { label: 'Lot Status Updated', badgeClass: 'lp-badge lp-badge--amber' },
   CASCADE_QUARANTINE: { label: 'Cascade Quarantine', badgeClass: 'lp-badge lp-badge--red' },
   CAPA_PLAN_CREATED: { label: 'CAPA Plan Created', badgeClass: 'lp-badge lp-badge--green' },

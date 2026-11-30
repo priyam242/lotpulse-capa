@@ -13,6 +13,7 @@ import {
   ComplianceAuditResponse,
   ConfluenceSpaceSummary,
   CreateCapaPlanResponse,
+  CustomLotInput,
   FdaDossierRecord,
   GenealogyEdge,
   GenerateFdaDossierResponse,
@@ -21,7 +22,9 @@ import {
   LotRegistryState,
   ProjectSummary,
   QuarantineCascadeResponse,
-  QuarantineStatus
+  QuarantineStatus,
+  RecallSeverity,
+  RegisterLotsResponse
 } from './types';
 
 export const PROJECT_KEY_PATTERN = /^[A-Z][A-Z0-9_]{0,19}$/;
@@ -266,11 +269,41 @@ export async function fetchCurrentActor(context?: ResolverContext): Promise<{
   actorName: string;
   actorAccountId: string;
 }> {
-  const accountId = context?.accountId?.trim() || 'jira-session-user';
-  const shortId = accountId.length > 10 ? accountId.slice(-6) : accountId;
+  const fallbackAccountId = context?.accountId?.trim() || 'jira-session-user';
+  const shortId =
+    fallbackAccountId.length > 10 ? fallbackAccountId.slice(-6) : fallbackAccountId;
+
+  try {
+    const res = await api.asUser().requestJira(route`/rest/api/3/myself`, {
+      headers: { Accept: 'application/json' }
+    });
+    if (res.ok) {
+      const me = (await res.json()) as {
+        accountId?: string;
+        displayName?: string;
+      };
+      const resolvedAccountId = me.accountId?.trim() || fallbackAccountId;
+      const resolvedName = me.displayName?.trim();
+      if (resolvedName) {
+        return {
+          actorName: resolvedName,
+          actorAccountId: resolvedAccountId
+        };
+      }
+      const resolvedShort =
+        resolvedAccountId.length > 10 ? resolvedAccountId.slice(-6) : resolvedAccountId;
+      return {
+        actorName: `QA Signer (${resolvedShort})`,
+        actorAccountId: resolvedAccountId
+      };
+    }
+  } catch {
+    // Fall back cleanly if user profile lookup is unavailable in the current invocation context.
+  }
+
   return {
     actorName: `QA Signer (${shortId})`,
-    actorAccountId: accountId
+    actorAccountId: fallbackAccountId
   };
 }
 
@@ -1395,5 +1428,279 @@ export async function generateFdaRecallDossierService(params: {
     dossier,
     auditRecord,
     commentedIssueKey: commented ? focusLot.jiraIssueKey : null
+  };
+}
+
+const ALLOWED_NODE_TYPES: ReadonlySet<LotNodeType> = new Set([
+  'API_RAW_MATERIAL',
+  'EQUIPMENT_UNIT',
+  'FINISHED_BATCH',
+  'DISTRIBUTOR_SHIPMENT'
+]);
+
+const ALLOWED_SEVERITIES: ReadonlySet<RecallSeverity> = new Set([
+  'CLASS_I',
+  'CLASS_II',
+  'CLASS_III'
+]);
+
+const DEFAULT_UNIT_LABELS: Record<LotNodeType, string> = {
+  API_RAW_MATERIAL: 'kg API',
+  EQUIPMENT_UNIT: 'reactor line',
+  FINISHED_BATCH: 'blister packs',
+  DISTRIBUTOR_SHIPMENT: 'shipped packs'
+};
+
+function inferEdgeMeta(
+  parentType: LotNodeType | undefined,
+  childType: LotNodeType
+): { relation: GenealogyEdge['relation']; processStep: string } {
+  if (childType === 'DISTRIBUTOR_SHIPMENT') {
+    return { relation: 'DISPATCHED_AS', processStep: 'Regional Cold-Chain Dispatch' };
+  }
+  if (parentType === 'API_RAW_MATERIAL' && childType === 'EQUIPMENT_UNIT') {
+    return { relation: 'FED_INTO', processStep: 'Reactor Charging & Synthesis' };
+  }
+  return { relation: 'PROCESSED_INTO', processStep: 'Formulation & Blister Packaging' };
+}
+
+export async function registerLotsService(params: {
+  context: ResolverContext;
+  projectKey?: unknown;
+  lotsInput: CustomLotInput[];
+  reasonCode?: string;
+  sourceLabel?: string;
+}): Promise<RegisterLotsResponse> {
+  if (!Array.isArray(params.lotsInput) || params.lotsInput.length === 0) {
+    throw new Error('At least one lot entry is required for registration.');
+  }
+  if (params.lotsInput.length > 25) {
+    throw new Error('Batch registration is limited to 25 lots per request.');
+  }
+
+  const projectInfo = await resolveTargetProject(params.context, params.projectKey);
+  const regKey = registryKey(projectInfo.projectKey);
+  const rawExisting = (await kvs.get(regKey)) as LotRegistryState | undefined;
+  const now = new Date().toISOString();
+
+  const baseState: LotRegistryState = rawExisting?.seeded
+    ? (await ensureProjectEdges(projectInfo.projectKey, rawExisting)).registry
+    : {
+        projectKey: projectInfo.projectKey,
+        projectName: projectInfo.projectName,
+        siteUrl: projectInfo.siteUrl,
+        seeded: true,
+        seededAt: now,
+        lots: [],
+        edges: []
+      };
+
+  const projectRes = await api
+    .asUser()
+    .requestJira(route`/rest/api/3/project/${projectInfo.projectKey}`, {
+      headers: { Accept: 'application/json' }
+    });
+  const projectData = projectRes.ok
+    ? ((await projectRes.json()) as JiraProjectResponse)
+    : undefined;
+  const issueTypeId = await resolveCreatableIssueTypeId(
+    projectInfo.projectKey,
+    projectData?.issueTypes
+  );
+
+  const workingLots = [...baseState.lots];
+  const workingEdges = [...(baseState.edges ?? [])];
+  const existingLotIds = new Set(workingLots.map((l) => l.lotId));
+  const createdLots: LotRecord[] = [];
+  const skippedLotIds: string[] = [];
+  const issueLinkPairs: Array<{ inwardIssueKey: string; outwardIssueKey: string }> = [];
+  let resolvedSiteUrl = projectInfo.siteUrl || baseState.siteUrl;
+
+  for (const rawItem of params.lotsInput) {
+    const cleanLotId = (rawItem.lotId ?? '').trim().toUpperCase();
+    if (!LOT_ID_PATTERN.test(cleanLotId)) {
+      throw new Error(
+        `Invalid lotId "${rawItem.lotId ?? ''}". Use 2-40 uppercase letters, digits, hyphens, or underscores.`
+      );
+    }
+
+    if (existingLotIds.has(cleanLotId)) {
+      skippedLotIds.push(cleanLotId);
+      continue;
+    }
+
+    const materialName = (rawItem.materialName ?? '').trim();
+    if (!materialName) {
+      throw new Error(`Material/asset name is required for lot ${cleanLotId}.`);
+    }
+
+    const nodeType: LotNodeType = ALLOWED_NODE_TYPES.has(rawItem.nodeType)
+      ? rawItem.nodeType
+      : 'FINISHED_BATCH';
+    const severity: RecallSeverity = ALLOWED_SEVERITIES.has(rawItem.severity)
+      ? rawItem.severity
+      : 'CLASS_II';
+    const quarantineStatus: QuarantineStatus =
+      rawItem.quarantineStatus && ALLOWED_STATUSES.has(rawItem.quarantineStatus)
+        ? rawItem.quarantineStatus
+        : severity === 'CLASS_I'
+          ? 'RECALL_ACTIVE'
+          : 'HOLD_QA';
+
+    const parsedUnits = Number(rawItem.affectedUnits);
+    const affectedUnits = Number.isFinite(parsedUnits) && parsedUnits >= 0 ? Math.round(parsedUnits) : 0;
+    const unitLabel = (rawItem.unitLabel ?? '').trim() || DEFAULT_UNIT_LABELS[nodeType];
+    const facility = (rawItem.plantLocation ?? '').trim() || 'Primary GMP Manufacturing Facility';
+    const deviationCode = (rawItem.deviationCode ?? '').trim() || `CAPA-${cleanLotId}`;
+    const parentLotId = (rawItem.parentLotId ?? '').trim().toUpperCase();
+    const issueSummary =
+      (rawItem.summary ?? '').trim() ||
+      `[${severity.replace('_', ' ')}] ${cleanLotId} — ${materialName}`;
+
+    const adfDescription = buildAdfDocument(
+      [
+        `Registered via LotPulse CAPA ${params.sourceLabel ?? 'ERP / Custom Lot Ingestion'} for GMP lot traceability.`,
+        `Facility / Plant: ${facility}`
+      ],
+      [
+        `Lot / Asset ID: ${cleanLotId}`,
+        `Node Stage: ${nodeType}`,
+        `Recall Classification: ${severity.replace('_', ' ')}`,
+        `Quarantine State: ${quarantineStatus}`,
+        `Upstream Parent Lot: ${parentLotId || 'None (Root Node)'}`,
+        `Deviation / CAPA Ref: ${deviationCode}`,
+        `Affected Volume: ${affectedUnits.toLocaleString('en-US')} ${unitLabel}`
+      ]
+    );
+
+    const createRes = await api.asUser().requestJira(route`/rest/api/3/issue`, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        fields: {
+          project: { key: projectInfo.projectKey },
+          issuetype: { id: issueTypeId },
+          summary: issueSummary,
+          description: adfDescription,
+          labels: ['lotpulse-capa', severity.toLowerCase(), nodeType.toLowerCase()]
+        }
+      })
+    });
+
+    if (!createRes.ok) {
+      const errText = await createRes.text();
+      throw new Error(
+        `Failed to create Jira issue for custom lot ${cleanLotId} (${createRes.status}): ${errText}`
+      );
+    }
+
+    const createdIssue = (await createRes.json()) as JiraIssueCreatedResponse;
+    resolvedSiteUrl = resolvedSiteUrl || parseOrigin(createdIssue.self);
+
+    const parentLot = parentLotId
+      ? workingLots.find((l) => l.lotId === parentLotId)
+      : undefined;
+
+    const record: LotRecord = {
+      lotId: cleanLotId,
+      name: materialName,
+      nodeType,
+      severity,
+      quarantineStatus,
+      affectedUnits,
+      unitLabel,
+      facility,
+      deviationCode,
+      summary: issueSummary,
+      parentLotIds: parentLot ? [parentLot.lotId] : [],
+      childLotIds: [],
+      jiraIssueKey: createdIssue.key,
+      jiraIssueId: createdIssue.id,
+      jiraSummary: issueSummary,
+      jiraStatus: 'To Do',
+      seededAt: now
+    };
+
+    workingLots.push(record);
+    createdLots.push(record);
+    existingLotIds.add(cleanLotId);
+
+    await kvs.set(issueIndexKey(createdIssue.key), {
+      projectKey: projectInfo.projectKey,
+      lotId: cleanLotId
+    });
+
+    if (parentLot) {
+      if (!parentLot.childLotIds.includes(cleanLotId)) {
+        parentLot.childLotIds = [...parentLot.childLotIds, cleanLotId];
+      }
+      const edgeMeta = inferEdgeMeta(parentLot.nodeType, nodeType);
+      const edgeId = `${parentLot.lotId}->${cleanLotId}`;
+      if (!workingEdges.some((e) => e.id === edgeId)) {
+        workingEdges.push({
+          id: edgeId,
+          fromLotId: parentLot.lotId,
+          toLotId: cleanLotId,
+          relation: edgeMeta.relation,
+          processStep: edgeMeta.processStep,
+          createdAt: now
+        });
+      }
+      issueLinkPairs.push({
+        inwardIssueKey: parentLot.jiraIssueKey,
+        outwardIssueKey: createdIssue.key
+      });
+    }
+  }
+
+  if (createdLots.length === 0) {
+    const refreshed = await refreshLiveJiraStatuses(baseState);
+    return {
+      registry: {
+        ...refreshed,
+        availableProjects: projectInfo.availableProjects
+      },
+      createdLots: [],
+      skippedLotIds,
+      auditRecord: null
+    };
+  }
+
+  await linkJiraIssuePairs(issueLinkPairs);
+  await kvs.set(edgesKey(projectInfo.projectKey), workingEdges);
+
+  const nextState: LotRegistryState = {
+    ...baseState,
+    siteUrl: resolvedSiteUrl,
+    seeded: true,
+    lots: workingLots,
+    edges: workingEdges
+  };
+  await kvs.set(regKey, nextState);
+
+  const auditRecord = await appendAuditRecord({
+    context: params.context,
+    projectKey: projectInfo.projectKey,
+    eventType: 'LOT_REGISTERED',
+    rootLotId: createdLots[0].lotId,
+    affectedLotIds: createdLots.map((l) => l.lotId),
+    affectedIssueKeys: createdLots.map((l) => l.jiraIssueKey),
+    reasonCode: params.reasonCode || 'ERP-LOT-INGESTION',
+    notes: `${params.sourceLabel ?? 'Custom Lot Registration'}: registered ${createdLots.length} lot node(s) (${createdLots.map((l) => l.lotId).join(', ')})${skippedLotIds.length > 0 ? `; skipped ${skippedLotIds.length} duplicate(s)` : ''}.`,
+    jiraCommentsPosted: 0
+  });
+
+  const refreshed = await refreshLiveJiraStatuses(nextState);
+  return {
+    registry: {
+      ...refreshed,
+      availableProjects: projectInfo.availableProjects
+    },
+    createdLots,
+    skippedLotIds,
+    auditRecord
   };
 }
