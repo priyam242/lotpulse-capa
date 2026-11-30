@@ -1,0 +1,23 @@
+# Dependencies
+node_modules/
+static/*/node_modules/
+
+# Build outputs
+build/
+dist/
+static/*/build/
+static/*/dist/
+
+# Environment & secrets
+.env
+.env.*
+
+# IDE & agent config
+.gemini/
+.vscode/
+.idea/
+
+# Media & audit artifacts
+*.mp4
+security-audit-artifacts/
+*.log

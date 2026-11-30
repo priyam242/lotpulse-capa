@@ -1,0 +1,21 @@
+{
+  "name": "lotpulse-capa",
+  "version": "1.0.0",
+  "private": true,
+  "description": "LotPulse CAPA — Pharmaceutical Lot Genealogy, Quarantine & Recall Command Center for Jira Cloud",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "typecheck:ui": "npm --prefix static/lotpulse-ui run typecheck",
+    "build:ui": "npm --prefix static/lotpulse-ui run build",
+    "build": "npm run typecheck && npm run typecheck:ui && npm run build:ui"
+  },
+  "dependencies": {
+    "@forge/api": "^8.5.1",
+    "@forge/kvs": "^2.1.3",
+    "@forge/resolver": "^2.0.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "typescript": "^5.8.2"
+  }
+}

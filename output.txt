@@ -1,0 +1,35 @@
+LotPulse CAPA — Slice S01 Execution & Deployment Output
+=======================================================
+
+1. Forge App Identity & Manifest
+- App Name: LotPulse CAPA
+- App ID: ari:cloud:ecosystem::app/c1b228e4-8281-40f8-853e-1abc71509863
+- Runtime: nodejs22.x
+- Modules:
+  - jira:projectPage (lotpulse-capa-command) -> "LotPulse CAPA Command" (icon: resource:main;icon.svg)
+  - jira:issuePanel (lotpulse-batch-genealogy-panel) -> "Batch Genealogy & Recall Trace" (icon: resource:main;icon.svg)
+  - function (resolver) -> index.handler
+- Scopes: storage:app, read:jira-work, write:jira-work
+- Icon Asset: static/lotpulse-ui/public/icon.svg -> static/lotpulse-ui/build/icon.svg (24x24 B2B traceability shield/node SVG)
+
+2. Build, Typecheck & Lint Results (Node v22.23.5)
+- npm run build:ui: Passed (vite v6.4.6 built 249 modules -> static/lotpulse-ui/build/ in 3.76s; icon.svg copied)
+- npm run typecheck: Passed (tsc --noEmit exited with code 0; removed "noEmit": true from root tsconfig.json for Forge ts-loader bundling)
+- forge lint: Passed ("No issues found.", 0 errors, 0 warnings)
+
+3. Deploy & Jira Site Installation
+- forge deploy -e development:
+  - Status: Deployed (version 2.0.0 to development, Runs on Atlassian eligible)
+- forge install --site one-atlas-crto.atlassian.net --product jira --non-interactive -e development:
+  - Status: Install in Jira complete!
+  - Target Site: one-atlas-crto.atlassian.net (Jira, development)
+  - Granted Scopes: storage:app, read:jira-work, write:jira-work
+
+4. Implemented S01 Workspace & Backend
+- Backend (`src/index.ts`, `src/seedData.ts`, `src/types.ts`): `@forge/resolver` handlers (`getWorkspaceState`, `getIssueGenealogy`, `seedDemoScenario`, `updateLotStatus`), `@forge/kvs` lot genealogy store, and `@forge/api` (`api.asUser().requestJira`) Jira project/issue integration.
+- Custom UI (`static/lotpulse-ui/`): Direct-to-workspace Clinical/Atlassian React UI with KPI strip, 1-Click "Seed Demo Pharma Recall Scenario" button (`LOT-API-2026-409`, `BATCH-AMOX-881`, `BATCH-AMOX-884`, `RX-04`, `SHP-GUJ-112`), Lot Registry table with severity/quarantine controls, and Issue Panel traceability trace.
+
+5. Git Repository Sync
+- Remote: https://github.com/priyam242/lotpulse-capa.git (main)
+- Removed stray file: Screenshot 2026-11-30 165513.png
+- Ignored paths via .gitignore: node_modules/, static/*/node_modules/, build/, dist/, static/*/build/, static/*/dist/, .env, .env.*, .gemini/, .vscode/, .idea/, *.mp4, security-audit-artifacts/, *.log

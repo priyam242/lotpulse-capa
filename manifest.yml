@@ -1,0 +1,30 @@
+modules:
+  jira:projectPage:
+    - key: lotpulse-capa-command
+      resource: main
+      resolver:
+        function: resolver
+      title: LotPulse CAPA Command
+      icon: resource:main;icon.svg
+  jira:issuePanel:
+    - key: lotpulse-batch-genealogy-panel
+      resource: main
+      resolver:
+        function: resolver
+      title: Batch Genealogy & Recall Trace
+      icon: resource:main;icon.svg
+  function:
+    - key: resolver
+      handler: index.handler
+resources:
+  - key: main
+    path: static/lotpulse-ui/build
+permissions:
+  scopes:
+    - storage:app
+    - read:jira-work
+    - write:jira-work
+app:
+  runtime:
+    name: nodejs22.x
+  id: ari:cloud:ecosystem::app/c1b228e4-8281-40f8-853e-1abc71509863
