@@ -263,8 +263,10 @@ async function appendAuditRecord(params: {
     sequence,
     timestamp,
     eventType: params.eventType,
+    action: params.eventType,
     projectKey: params.projectKey,
     actorName: actor.actorName,
+    actorDisplayName: actor.actorName,
     actorAccountId: actor.actorAccountId,
     rootLotId: params.rootLotId,
     affectedLotIds: params.affectedLotIds,
@@ -1144,11 +1146,7 @@ resolver.define('quarantineBlastRadius', async (req): Promise<QuarantineCascadeR
   }
 
   const { downstreamLotIds } = traverseBlastRadius(synced.lots, edges, rootLotId);
-  const cascadeTargetIds = new Set<string>(downstreamLotIds);
-  // If node is terminal (no downstream) or currently CLEARED, include the focus node itself.
-  if (downstreamLotIds.length === 0 || focusLot.quarantineStatus === 'CLEARED') {
-    cascadeTargetIds.add(rootLotId);
-  }
+  const cascadeTargetIds = new Set<string>([rootLotId, ...downstreamLotIds]);
 
   const actor = await fetchCurrentActor(context);
   const actionTimestamp = new Date().toISOString();
@@ -1243,9 +1241,14 @@ resolver.define('quarantineBlastRadius', async (req): Promise<QuarantineCascadeR
 resolver.define('getComplianceAuditLog', async (req): Promise<ComplianceAuditResponse> => {
   const context = (req.context ?? {}) as ResolverContext;
   const projectInfo = await resolveTargetProject(context, req.payload?.projectKey);
-  const records =
+  const rawRecords =
     ((await kvs.get(auditKey(projectInfo.projectKey))) as ComplianceAuditRecord[] | undefined) ??
     [];
+  const records = rawRecords.map((rec) => ({
+    ...rec,
+    action: rec.action ?? rec.eventType,
+    actorDisplayName: rec.actorDisplayName ?? rec.actorName
+  }));
   const verification = verifyAuditChain(records);
 
   return {

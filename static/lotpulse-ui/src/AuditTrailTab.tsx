@@ -92,7 +92,7 @@ export function AuditTrailTab({ audit, projectKey, loading, onRefresh }: AuditTr
                 chainValid ? 'lp-badge lp-badge--green' : 'lp-badge lp-badge--red'
               }
             >
-              {chainValid ? '✓ SHA-256 CHAIN VERIFIED' : '⚠ CHAIN INTEGRITY MISMATCH'}
+              {chainValid ? '✓ SHA-256 Chain Verified' : '⚠ Chain Integrity Mismatch'}
             </span>
             <span className="lp-audit-meta">
               {verifiedCount}/{records.length} record(s) verified · Head Digest:{' '}
@@ -116,7 +116,7 @@ export function AuditTrailTab({ audit, projectKey, loading, onRefresh }: AuditTr
             onClick={() => audit && downloadAuditCsv(audit, projectKey)}
             disabled={!audit || records.length === 0}
           >
-            Export Compliance CSV
+            Export CSV Audit Log
           </button>
         </div>
       </div>
@@ -145,8 +145,10 @@ export function AuditTrailTab({ audit, projectKey, loading, onRefresh }: AuditTr
             </thead>
             <tbody>
               {[...records].reverse().map((rec) => {
-                const ev = EVENT_LABELS[rec.eventType] ?? {
-                  label: rec.eventType,
+                const actionKey = rec.action ?? rec.eventType;
+                const actorDisplay = rec.actorDisplayName ?? rec.actorName;
+                const ev = EVENT_LABELS[actionKey] ?? {
+                  label: actionKey,
                   badgeClass: 'lp-badge lp-badge--neutral'
                 };
                 return (
@@ -167,7 +169,7 @@ export function AuditTrailTab({ audit, projectKey, loading, onRefresh }: AuditTr
                       </div>
                     </td>
                     <td>
-                      <div style={{ fontWeight: 600 }}>{rec.actorName}</div>
+                      <div style={{ fontWeight: 600 }}>{actorDisplay}</div>
                       <div className="lp-mono" style={{ fontSize: 11, color: 'var(--lp-text-muted)' }}>
                         {rec.actorAccountId.slice(0, 16)}
                       </div>

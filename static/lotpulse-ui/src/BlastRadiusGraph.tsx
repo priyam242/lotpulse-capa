@@ -152,8 +152,9 @@ export function BlastRadiusGraph({
 
   const focusNode = graph.nodes.find((n) => n.lotId === graph.rootLotId) ?? graph.nodes[0];
   const downstreamNodes = graph.nodes.filter((n) => graph.downstreamLotIds.includes(n.lotId));
-  const targetNodesForModal =
-    downstreamNodes.length > 0 ? downstreamNodes : focusNode ? [focusNode] : [];
+  const targetNodesForModal = focusNode
+    ? [focusNode, ...downstreamNodes.filter((n) => n.lotId !== focusNode.lotId)]
+    : downstreamNodes;
 
   const handleConfirmCascade = async (event: React.FormEvent) => {
     event.preventDefault();

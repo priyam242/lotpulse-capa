@@ -113,8 +113,10 @@ export interface ComplianceAuditRecord {
   sequence: number;
   timestamp: string;
   eventType: AuditEventType;
+  action?: AuditEventType;
   projectKey: string;
   actorName: string;
+  actorDisplayName?: string;
   actorAccountId: string;
   rootLotId: string;
   affectedLotIds: string[];

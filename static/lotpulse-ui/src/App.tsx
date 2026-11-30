@@ -453,7 +453,7 @@ export default function App() {
                       })
                     }
                   >
-                    {quarantining ? 'Cascading…' : 'Quarantine Downstream'}
+                    {quarantining ? 'Cascading…' : 'Cascade Quarantine'}
                   </button>
                 </div>
               </div>
@@ -595,7 +595,7 @@ export default function App() {
           className={`lp-tab ${activeTab === 'overview' ? 'lp-tab--active' : ''}`}
           onClick={() => setActiveTab('overview')}
         >
-          Overview &amp; Registry
+          Overview &amp; Lot Registry
           <span className="lp-tab-count">{workspace?.lots.length ?? 0}</span>
         </button>
         <button
