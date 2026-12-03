@@ -45,7 +45,7 @@ export async function traceLotBlastRadius(payload: RovoActionPayload, context?: 
     return {
       seeded: false,
       projectKey: graph.projectKey,
-      message: `Project ${graph.projectKey} has no LotPulse recall scenario seeded yet. Open LotPulse CAPA Command and click Seed Demo Pharma Recall Scenario first.`
+      message: `Project ${graph.projectKey} has no production lots registered yet. Open LotPulse CAPA Command and use "+ Register Production Lot / Import CSV" first.`
     };
   }
 

@@ -1,33 +1,24 @@
 import Resolver from '@forge/resolver';
-import api, { route } from '@forge/api';
 import { kvs } from '@forge/kvs';
 import {
   ALLOWED_STATUSES,
   appendAuditRecord,
-  buildAdfDocument,
-  createBestEffortIssueLinks,
   createCapaActionPlanService,
-  edgesKey,
   ensureProjectEdges,
   executeQuarantineCascadeService,
   generateFdaRecallDossierService,
   getBlastRadiusGraphService,
   getComplianceAuditLogService,
   issueIndexKey,
-  JiraIssueCreatedResponse,
-  JiraProjectResponse,
   LOT_ID_PATTERN,
-  parseOrigin,
   postJiraAdfComment,
   refreshLiveJiraStatuses,
   registerLotsService,
   registryKey,
-  resolveCreatableIssueTypeId,
   ResolverContext,
   resolveTargetProject,
   traverseBlastRadius
 } from './capaService';
-import { buildCanonicalEdges, PHARMA_RECALL_SCENARIO_LOTS } from './seedData';
 import { getTeamworkGraphContextService } from './teamworkGraph';
 import {
   BlastRadiusGraphResponse,
@@ -159,143 +150,6 @@ resolver.define('getIssueGenealogy', async (req): Promise<IssueGenealogyResponse
     upstreamLots,
     downstreamLots,
     totalRegistryLots: refreshed.lots.length
-  };
-});
-
-resolver.define('seedDemoScenario', async (req): Promise<LotRegistryState> => {
-  const context = (req.context ?? {}) as ResolverContext;
-  const projectInfo = await resolveTargetProject(context, req.payload?.projectKey);
-  const key = registryKey(projectInfo.projectKey);
-
-  const existing = (await kvs.get(key)) as LotRegistryState | undefined;
-  if (existing?.seeded && existing.lots.length > 0 && req.payload?.force !== true) {
-    const { registry: withEdges } = await ensureProjectEdges(projectInfo.projectKey, {
-      ...existing,
-      siteUrl: projectInfo.siteUrl || existing.siteUrl
-    });
-    const refreshed = await refreshLiveJiraStatuses(withEdges);
-    return {
-      ...refreshed,
-      availableProjects: projectInfo.availableProjects
-    };
-  }
-
-  const projectRes = await api
-    .asUser()
-    .requestJira(route`/rest/api/3/project/${projectInfo.projectKey}`, {
-      headers: { Accept: 'application/json' }
-    });
-  const projectData = projectRes.ok
-    ? ((await projectRes.json()) as JiraProjectResponse)
-    : undefined;
-  const issueTypeId = await resolveCreatableIssueTypeId(
-    projectInfo.projectKey,
-    projectData?.issueTypes
-  );
-
-  const seededAt = new Date().toISOString();
-  const createdLots: LotRecord[] = [];
-  const lotToIssueKey = new Map<string, string>();
-  let resolvedSiteUrl = projectInfo.siteUrl;
-
-  for (const template of PHARMA_RECALL_SCENARIO_LOTS) {
-    const adfDescription = buildAdfDocument(template.descriptionParagraphs, [
-      `Lot / Asset ID: ${template.lotId}`,
-      `Node Stage: ${template.nodeType}`,
-      `Recall Classification: ${template.severity.replace('_', ' ')}`,
-      `Quarantine State: ${template.quarantineStatus}`,
-      `Facility: ${template.facility}`,
-      `Deviation / CAPA Ref: ${template.deviationCode}`,
-      `Impacted Quantity: ${template.affectedUnits.toLocaleString('en-US')} ${template.unitLabel}`
-    ]);
-
-    const createRes = await api.asUser().requestJira(route`/rest/api/3/issue`, {
-      method: 'POST',
-      headers: {
-        Accept: 'application/json',
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        fields: {
-          project: { key: projectInfo.projectKey },
-          issuetype: { id: issueTypeId },
-          summary: template.summary,
-          description: adfDescription,
-          labels: template.labels
-        }
-      })
-    });
-
-    if (!createRes.ok) {
-      const errText = await createRes.text();
-      throw new Error(
-        `Failed to create Jira issue for ${template.lotId} in ${projectInfo.projectKey} (${createRes.status}): ${errText}`
-      );
-    }
-
-    const created = (await createRes.json()) as JiraIssueCreatedResponse;
-    resolvedSiteUrl = resolvedSiteUrl || parseOrigin(created.self);
-    lotToIssueKey.set(template.lotId, created.key);
-
-    const record: LotRecord = {
-      lotId: template.lotId,
-      name: template.name,
-      nodeType: template.nodeType,
-      severity: template.severity,
-      quarantineStatus: template.quarantineStatus,
-      affectedUnits: template.affectedUnits,
-      unitLabel: template.unitLabel,
-      facility: template.facility,
-      deviationCode: template.deviationCode,
-      summary: template.summary,
-      parentLotIds: template.parentLotIds,
-      childLotIds: template.childLotIds,
-      jiraIssueKey: created.key,
-      jiraIssueId: created.id,
-      jiraSummary: template.summary,
-      jiraStatus: 'To Do',
-      seededAt
-    };
-
-    createdLots.push(record);
-    await kvs.set(issueIndexKey(created.key), {
-      projectKey: projectInfo.projectKey,
-      lotId: template.lotId
-    });
-  }
-
-  const canonicalEdges = buildCanonicalEdges(seededAt);
-  await kvs.set(edgesKey(projectInfo.projectKey), canonicalEdges);
-  await createBestEffortIssueLinks(lotToIssueKey);
-
-  const state: LotRegistryState = {
-    projectKey: projectInfo.projectKey,
-    projectName: projectInfo.projectName,
-    siteUrl: resolvedSiteUrl,
-    seeded: true,
-    seededAt,
-    lots: createdLots,
-    edges: canonicalEdges
-  };
-
-  await kvs.set(key, state);
-
-  await appendAuditRecord({
-    context,
-    projectKey: projectInfo.projectKey,
-    eventType: 'SCENARIO_SEEDED',
-    rootLotId: 'LOT-API-2026-409',
-    affectedLotIds: createdLots.map((l) => l.lotId),
-    affectedIssueKeys: createdLots.map((l) => l.jiraIssueKey),
-    reasonCode: 'DEMO-RECALL-INIT',
-    notes: `Seeded ${createdLots.length} pharma recall lot nodes and ${canonicalEdges.length} directed genealogy edges into ${projectInfo.projectKey}.`,
-    jiraCommentsPosted: 0
-  });
-
-  const refreshed = await refreshLiveJiraStatuses(state);
-  return {
-    ...refreshed,
-    availableProjects: projectInfo.availableProjects
   };
 });
 

@@ -139,11 +139,11 @@ export function BlastRadiusGraph({
     return (
       <section className="lp-card">
         <div className="lp-empty">
-          <h3>Seed Scenario to Inspect Genealogy Blast-Radius DAG</h3>
+          <h3>Register Production Lots to Inspect Genealogy Blast-Radius DAG</h3>
           <p>
             No lot genealogy graph exists yet for <strong>{projectKey}</strong>. Click{' '}
-            <strong>Seed Demo Pharma Recall Scenario</strong> above to populate linked Jira nodes and
-            directed DAG edges.
+            <strong>+ Register Production Lot / Import CSV</strong> above to create linked Jira lot
+            nodes and directed DAG edges.
           </p>
         </div>
       </section>

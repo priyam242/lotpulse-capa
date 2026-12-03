@@ -9,7 +9,7 @@ interface AuditTrailTabProps {
 }
 
 const EVENT_LABELS: Record<AuditEventType, { label: string; badgeClass: string }> = {
-  SCENARIO_SEEDED: { label: 'Scenario Seeded', badgeClass: 'lp-badge lp-badge--blue' },
+  SCENARIO_SEEDED: { label: 'Lot Registry Initialized', badgeClass: 'lp-badge lp-badge--blue' },
   LOT_REGISTERED: { label: 'Lot / ERP Registered', badgeClass: 'lp-badge lp-badge--blue' },
   STATUS_UPDATED: { label: 'Lot Status Updated', badgeClass: 'lp-badge lp-badge--amber' },
   CASCADE_QUARANTINE: { label: 'Cascade Quarantine', badgeClass: 'lp-badge lp-badge--red' },
@@ -128,8 +128,8 @@ export function AuditTrailTab({ audit, projectKey, loading, onRefresh }: AuditTr
         <div className="lp-empty">
           <h3>No Audit Records Recorded Yet in {projectKey}</h3>
           <p>
-            Seed the demo pharma recall scenario or execute a downstream quarantine cascade to
-            generate tamper-evident SHA-256 hash-chained compliance entries.
+            Register production lots, import an ERP batch CSV, or execute a downstream quarantine
+            cascade to generate tamper-evident SHA-256 hash-chained compliance entries.
           </p>
         </div>
       ) : (

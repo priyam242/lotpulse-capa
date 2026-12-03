@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 import api, { route } from '@forge/api';
 import { kvs } from '@forge/kvs';
-import { buildCanonicalEdges, PHARMA_RECALL_EDGE_TEMPLATES } from './seedData';
 import {
   AuditEventType,
   BlastRadiusEdge,
@@ -498,21 +497,7 @@ export async function ensureProjectEdges(
   }
 
   const existingEdges = (await kvs.get(edgesKey(projectKey))) as GenealogyEdge[] | undefined;
-  const lotIds = new Set(registry.lots.map((l) => l.lotId));
-  const needsEdgeBackfill = !existingEdges || existingEdges.length === 0;
-
-  let edges: GenealogyEdge[];
-  if (needsEdgeBackfill) {
-    const createdAt = registry.seededAt || new Date().toISOString();
-    edges = buildCanonicalEdges(createdAt).filter(
-      (edge) => lotIds.has(edge.fromLotId) && lotIds.has(edge.toLotId)
-    );
-    if (edges.length > 0) {
-      await kvs.set(edgesKey(projectKey), edges);
-    }
-  } else {
-    edges = existingEdges;
-  }
+  const edges: GenealogyEdge[] = existingEdges ?? registry.edges ?? [];
 
   if (edges.length > 0) {
     const parentsMap = new Map<string, string[]>();
@@ -662,20 +647,6 @@ export async function linkJiraIssuePairs(
   } catch {
     // Issue linking is supplemental; never block primary workflows if restricted.
   }
-}
-
-export async function createBestEffortIssueLinks(
-  lotToIssueKey: Map<string, string>
-): Promise<void> {
-  const pairs: Array<{ inwardIssueKey: string; outwardIssueKey: string }> = [];
-  for (const edge of PHARMA_RECALL_EDGE_TEMPLATES) {
-    const inwardIssueKey = lotToIssueKey.get(edge.fromLotId);
-    const outwardIssueKey = lotToIssueKey.get(edge.toLotId);
-    if (inwardIssueKey && outwardIssueKey) {
-      pairs.push({ inwardIssueKey, outwardIssueKey });
-    }
-  }
-  await linkJiraIssuePairs(pairs);
 }
 
 export async function postJiraAdfComment(
@@ -931,7 +902,7 @@ export async function executeQuarantineCascadeService(params: {
   const existing = (await kvs.get(key)) as LotRegistryState | undefined;
 
   if (!existing || !existing.seeded || existing.lots.length === 0) {
-    throw new Error(`No LotPulse recall registry seeded for project ${projectInfo.projectKey}.`);
+    throw new Error(`No LotPulse production lots registered for project ${projectInfo.projectKey}.`);
   }
 
   const { registry: synced, edges } = await ensureProjectEdges(projectInfo.projectKey, {
@@ -1038,7 +1009,7 @@ export async function createCapaActionPlanService(params: {
 
   if (!registry || !registry.seeded || registry.lots.length === 0) {
     throw new Error(
-      `Project ${projectInfo.projectKey} must be seeded with a recall scenario before creating a CAPA investigation plan.`
+      `Project ${projectInfo.projectKey} must have registered production lots before creating a CAPA investigation plan.`
     );
   }
 
@@ -1252,7 +1223,7 @@ export async function generateFdaRecallDossierService(params: {
 
   if (!registry || !registry.seeded || registry.lots.length === 0) {
     throw new Error(
-      `Project ${projectInfo.projectKey} must be seeded before generating a Confluence FDA Recall Dossier.`
+      `Project ${projectInfo.projectKey} must have registered production lots before generating a Confluence Regulatory Recall Dossier.`
     );
   }
 

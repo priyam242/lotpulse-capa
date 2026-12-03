@@ -378,7 +378,7 @@ export function TeamworkRovoTab({
             </div>
             {qualityNodes.length === 0 ? (
               <div className="lp-twg-empty">
-                Seed the recall scenario in {projectKey} to map lot nodes and CAPA tasks.
+                Register production lots in {projectKey} to map lot nodes and CAPA tasks.
               </div>
             ) : (
               <div className="lp-twg-node-list">

@@ -31,7 +31,7 @@ flowchart LR
 
     subgraph Forge["LotPulse CAPA Forge App (Runs on Atlassian)"]
         UI["Custom UI (React 19 + Vite)<br/>5 Tabs + Custom Lot/CSV Modal"]
-        Resolvers["@forge/resolver (src/index.ts)<br/>12 UI Resolvers"]
+        Resolvers["@forge/resolver (src/index.ts)<br/>11 UI Resolvers"]
         Actions["Rovo & MCP Actions (src/rovoActions.ts)<br/>5 Reusable action Modules"]
         Core["Domain Services<br/>src/capaService.ts & src/teamworkGraph.ts"]
         KVS[("@forge/kvs<br/>Lots, Directed Edges, SHA-256 Ledger,<br/>CAPA Plans, Dossiers")]
@@ -68,27 +68,24 @@ flowchart LR
 
 ## 3-Minute Judge Testing Guide
 
-1. **Launch & Seed Demo Recall Scenario (30s)**
+1. **Launch & Register Production Lots or Import ERP CSV (30s)**
    - In Jira Cloud, click **Apps -> LotPulse CAPA Command** in the left navigation (or open **LotPulse CAPA Command** inside a Jira Space such as `CAPA` or `INV`).
-   - Use the **Space Selector** if needed and click **Seed Demo Pharma Recall Scenario**.
-   - This creates real Jira issues linked to 5 traceability nodes (`LOT-API-2026-409 -> RX-04 -> BATCH-AMOX-881` & `BATCH-AMOX-884`, `BATCH-AMOX-881 -> SHP-GUJ-112`) and initializes the SHA-256 audit ledger.
+   - Use the **Space Selector** if needed and click **+ Register Production Lot / Import CSV**.
+   - Register individual lots via **Register Single Production Lot**, upload an ERP `.csv` file, or switch to **ERP Batch CSV Import** and click **Load CSV Format Example** to populate a 5-row multi-tier chain (`LOT-API-2026-409 -> RX-04 -> BATCH-AMOX-881` & `BATCH-AMOX-884`, `BATCH-AMOX-881 -> SHP-GUJ-112`) using columns `lotId,materialName,stage,parentLotId,affectedUnits,plantLocation,severity`.
+   - Submitting creates real Jira issues linked by parent-to-child genealogy edges in `@forge/kvs` and initializes the 21 CFR Part 11 SHA-256 audit ledger.
 
-2. **Ingest Custom ERP Batch CSV (30s)**
-   - Click **+ Register Lot / Import CSV**, switch to **ERP Batch CSV Import**, and click **Load Sample ERP CSV** (or paste CSV rows using columns `lotId,materialName,stage,parentLotId,affectedUnits,plantLocation,severity`).
-   - Optionally enable **Create Jira CAPA issues for imported lots** and import directly into Forge KVS + Jira.
-
-3. **Trace Blast Radius & Execute Cascade Quarantine (45s)**
+2. **Trace Blast Radius & Execute Cascade Quarantine (45s)**
    - Open the **Genealogy Blast-Radius Graph** tab and select root lot `LOT-API-2026-409`.
    - Inspect the interactive SVG DAG, upstream root-cause path, impacted finished batches, shipments at risk, and total exposed blister packs.
    - Choose reason code `ICH-M7-NITROSAMINE`, add QA e-signature rationale notes, and click **Execute Cascade Quarantine**.
    - Confirm that downstream batches/shipments transition to `QUARANTINED`, linked Jira issues receive structured ADF QA compliance comments, and a new SHA-256 entry is appended.
 
-4. **Test `@LotPulse CAPA Investigator` & Confluence FDA Dossier (45s)**
+3. **Test `@LotPulse CAPA Investigator` & Confluence FDA Dossier (45s)**
    - Open the **Teamwork Graph & Rovo CAPA** tab to inspect live correlated Jira CAPA issues and Confluence documentation pages (`requestTeamworkGraph` + native API correlation).
    - Trigger **Create CAPA Investigation Plan** (creates linked Jira root-cause & effectiveness-check issues) and **Generate FDA Recall Dossier in Confluence** (creates a formatted Confluence v2 page with Field Alert banner, genealogy exposure table, and audit head hash).
    - Open Atlassian Rovo Chat and prompt `@LotPulse CAPA Investigator` using its built-in conversation starters to run the same actions conversationally.
 
-5. **Verify 21 CFR Part 11 SHA-256 Audit Chain & External MCP (30s)**
+4. **Verify 21 CFR Part 11 SHA-256 Audit Chain & External MCP (30s)**
    - Open **21 CFR Part 11 Audit Trail** to inspect the `previousHash -> sha256Hash` ledger verification status (`Verified`) and real Jira actor identity (`/rest/api/3/myself`).
    - Open **Atlassian MCP & Skill.md** to copy the ready-to-use `claude mcp add` command, Cursor JSON config, and [`skill.md`](./skill.md) tool specifications.
 
@@ -163,7 +160,6 @@ forge install --site <your-site>.atlassian.net --product confluence -e productio
 │   ├── capaService.ts           # Genealogy DAG, cascade quarantine, SHA-256 ledger, CSV import, CAPA & dossier services
 │   ├── rovoActions.ts           # Reusable Rovo & MCP action handlers
 │   ├── teamworkGraph.ts         # Teamwork Graph API probe + Jira/Confluence hybrid correlation
-│   ├── seedData.ts              # Deterministic pharma recall dataset & directed edges
 │   └── types.ts                 # Shared TypeScript domain interfaces
 └── static/lotpulse-ui/          # React 19 + TypeScript + Vite Custom UI application
 ```

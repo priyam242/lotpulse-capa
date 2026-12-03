@@ -25,9 +25,12 @@ import {
 type ModuleSurface = 'globalPage' | 'projectPage' | 'issuePanel';
 type WorkspaceTab = 'overview' | 'graph' | 'audit' | 'teamwork' | 'mcp';
 
-const SAMPLE_ERP_CSV = `lotId,materialName,stage,parentLotId,affectedUnits,plantLocation,severity
-BATCH-AMOX-889,Amoxicillin 500mg Export Lot 889,FINISHED_BATCH,RX-04,18500,Baddi Unit II - Sterile Packaging,CLASS_I
-SHP-MUM-204,West Zone Oncology & Trauma Supply Dispatch,DISTRIBUTOR_SHIPMENT,BATCH-AMOX-889,9400,Mumbai Cold-Chain Hub MH-01,CLASS_I`;
+const CSV_FORMAT_EXAMPLE = `lotId,materialName,stage,parentLotId,affectedUnits,plantLocation,severity
+LOT-API-2026-409,Amoxicillin Trihydrate API Lot 409,API_RAW_MATERIAL,,2500,API Synthesis Plant — Ankleshwar Unit 4,CLASS_I
+RX-04,Fluid Bed Reactor & Granulator Line 04,EQUIPMENT_UNIT,LOT-API-2026-409,1,Formulation Line RX-04 — Baddi Plant II,CLASS_I
+BATCH-AMOX-881,Amoxicillin 500mg Blister Batch 881,FINISHED_BATCH,RX-04,36000,Packaging Line PK-02 — Baddi Plant II,CLASS_I
+BATCH-AMOX-884,Amoxicillin 500mg Blister Batch 884,FINISHED_BATCH,RX-04,12000,Packaging Line PK-03 — Baddi Plant II,CLASS_I
+SHP-GUJ-112,Apollo & District Civil Hospital Dispatch 112,DISTRIBUTOR_SHIPMENT,BATCH-AMOX-881,18000,Ahmedabad Cold-Chain Hub GJ-03,CLASS_I`;
 
 function parseErpCsvRows(rawCsv: string): CustomLotInput[] {
   const lines = rawCsv
@@ -141,7 +144,6 @@ export default function App() {
   const [selectedRootLotId, setSelectedRootLotId] = useState<string>('LOT-API-2026-409');
 
   const [loading, setLoading] = useState<boolean>(true);
-  const [seeding, setSeeding] = useState<boolean>(false);
   const [quarantining, setQuarantining] = useState<boolean>(false);
   const [creatingCapa, setCreatingCapa] = useState<boolean>(false);
   const [generatingDossier, setGeneratingDossier] = useState<boolean>(false);
@@ -150,16 +152,14 @@ export default function App() {
   const [registeringLots, setRegisteringLots] = useState<boolean>(false);
   const [showIngestModal, setShowIngestModal] = useState<boolean>(false);
   const [ingestMode, setIngestMode] = useState<'single' | 'csv'>('single');
-  const [customLotId, setCustomLotId] = useState<string>('BATCH-AMOX-892');
-  const [customMaterial, setCustomMaterial] = useState<string>(
-    'Amoxicillin + Clavulanate 625mg Batch 892'
-  );
-  const [customStage, setCustomStage] = useState<LotNodeType>('FINISHED_BATCH');
-  const [customParentLotId, setCustomParentLotId] = useState<string>('RX-04');
-  const [customUnits, setCustomUnits] = useState<string>('24000');
-  const [customPlant, setCustomPlant] = useState<string>('Baddi Unit II - Sterile Packaging');
+  const [customLotId, setCustomLotId] = useState<string>('');
+  const [customMaterial, setCustomMaterial] = useState<string>('');
+  const [customStage, setCustomStage] = useState<LotNodeType>('API_RAW_MATERIAL');
+  const [customParentLotId, setCustomParentLotId] = useState<string>('');
+  const [customUnits, setCustomUnits] = useState<string>('');
+  const [customPlant, setCustomPlant] = useState<string>('');
   const [customSeverity, setCustomSeverity] = useState<RecallSeverity>('CLASS_I');
-  const [csvText, setCsvText] = useState<string>(SAMPLE_ERP_CSV);
+  const [csvText, setCsvText] = useState<string>('');
   const [error, setError] = useState<string | null>(null);
   const [banner, setBanner] = useState<string | null>(null);
 
@@ -254,38 +254,6 @@ export default function App() {
       setError(err instanceof Error ? err.message : `Failed to switch Jira space to ${nextProjectKey}.`);
     } finally {
       setLoading(false);
-    }
-  };
-
-  const handleSeedDemo = async () => {
-    setSeeding(true);
-    setError(null);
-    setBanner(null);
-    try {
-      const targetProjectKey =
-        surface === 'issuePanel'
-          ? issueData?.projectKey
-          : selectedProjectKey || workspace?.projectKey;
-      const seededState = await callResolver<LotRegistryState>('seedDemoScenario', {
-        projectKey: targetProjectKey
-      });
-      setWorkspace(seededState);
-      setSelectedProjectKey(seededState.projectKey);
-      setBanner(
-        `Seeded ${seededState.lots.length} linked recall records in Jira project ${seededState.projectKey} and persisted directed genealogy to Forge KVS.`
-      );
-      if (surface === 'issuePanel') {
-        const refreshedIssue = await callResolver<IssueGenealogyResponse>('getIssueGenealogy', {
-          projectKey: targetProjectKey
-        });
-        setIssueData(refreshedIssue);
-      } else {
-        await loadWorkspaceBundle(seededState.projectKey, 'LOT-API-2026-409');
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to seed demo pharma recall scenario.');
-    } finally {
-      setSeeding(false);
     }
   };
 
@@ -615,17 +583,11 @@ export default function App() {
         {!issueData.seeded ? (
           <div className="lp-panel-section">
             <div className="lp-panel-label">LotPulse Batch Genealogy</div>
-            <p style={{ margin: '0 0 10px', fontSize: 13, color: 'var(--lp-text-secondary)' }}>
-              No pharma recall registry seeded in <strong>{issueData.projectKey}</strong> yet.
+            <p style={{ margin: 0, fontSize: 13, color: 'var(--lp-text-secondary)' }}>
+              No production lots registered in <strong>{issueData.projectKey}</strong> yet. Open{' '}
+              <strong>LotPulse CAPA Command</strong> and click{' '}
+              <strong>+ Register Production Lot / Import CSV</strong> to onboard tracked GMP lots.
             </p>
-            <button
-              type="button"
-              className="lp-btn lp-btn--primary lp-btn--sm"
-              onClick={handleSeedDemo}
-              disabled={seeding}
-            >
-              {seeding ? 'Seeding Jira & KVS…' : 'Seed Demo Pharma Recall Scenario'}
-            </button>
           </div>
         ) : !issueData.matchedLot ? (
           <div className="lp-panel-section">
@@ -792,7 +754,7 @@ export default function App() {
               className="lp-select lp-select--space"
               value={projectKey}
               onChange={(e) => void handleSpaceSwitch(e.target.value)}
-              disabled={loading || seeding || quarantining}
+              disabled={loading || quarantining || registeringLots}
             >
               {availableProjects.map((proj) => (
                 <option key={proj.key} value={proj.key}>
@@ -805,21 +767,20 @@ export default function App() {
             type="button"
             className="lp-btn lp-btn--secondary"
             onClick={() => void loadSurfaceData(projectKey)}
-            disabled={loading || seeding}
+            disabled={loading || quarantining}
           >
             Refresh Live Jira
           </button>
           <button
             type="button"
             className="lp-btn lp-btn--primary"
-            onClick={handleSeedDemo}
-            disabled={seeding}
+            onClick={() => {
+              setIngestMode('single');
+              setShowIngestModal(true);
+            }}
+            disabled={loading || quarantining}
           >
-            {seeding
-              ? 'Seeding Jira Issues & KVS…'
-              : workspace?.seeded
-                ? 'Verify / Sync Demo Scenario'
-                : 'Seed Demo Pharma Recall Scenario'}
+            + Register Production Lot / Import CSV
           </button>
         </div>
       </header>
@@ -923,7 +884,7 @@ export default function App() {
               <div className={`lp-kpi-value ${kpis.classICount > 0 ? 'lp-kpi-value--critical' : ''}`}>
                 {kpis.classICount}
               </div>
-              <div className="lp-kpi-meta">FDA / CDSCO Class I Severity</div>
+              <div className="lp-kpi-meta">Class I Critical Recall Severity</div>
             </div>
 
             <div className="lp-kpi-card">
@@ -962,36 +923,27 @@ export default function App() {
                   <option value="FINISHED_BATCH">Finished Tablet Batch</option>
                   <option value="DISTRIBUTOR_SHIPMENT">Hospital Shipment</option>
                 </select>
-                <button
-                  type="button"
-                  className="lp-btn lp-btn--secondary"
-                  onClick={() => {
-                    setIngestMode('single');
-                    setShowIngestModal(true);
-                  }}
-                >
-                  + Register Custom Lot / ERP CSV
-                </button>
               </div>
             </div>
 
             {!workspace?.seeded ? (
               <div className="lp-empty">
-                <h3>No Recall Scenario Seeded in {projectKey}</h3>
+                <h3>No Production Lots Registered in This Space</h3>
                 <p>
-                  Trigger the 1-click pharma recall seeder to create linked Jira issues for
-                  contaminated API lot <strong>LOT-API-2026-409</strong>, reactor{' '}
-                  <strong>RX-04</strong>, finished batches <strong>BATCH-AMOX-881</strong> &amp;{' '}
-                  <strong>BATCH-AMOX-884</strong>, and hospital shipment{' '}
-                  <strong>SHP-GUJ-112</strong>, backed by Forge KVS genealogy edges.
+                  Jira space <strong>{projectKey}</strong> has no tracked GMP production lots yet.
+                  Register an individual lot or import an ERP CSV batch to create linked Jira issues,
+                  directed KVS genealogy edges, and a 21 CFR Part 11 SHA-256 audit entry.
                 </p>
                 <button
                   type="button"
                   className="lp-btn lp-btn--primary"
-                  onClick={handleSeedDemo}
-                  disabled={seeding}
+                  onClick={() => {
+                    setIngestMode('csv');
+                    setShowIngestModal(true);
+                  }}
+                  disabled={loading || quarantining}
                 >
-                  {seeding ? 'Seeding Jira Issues & KVS…' : 'Seed Demo Pharma Recall Scenario'}
+                  + Register Production Lot / Import CSV
                 </button>
               </div>
             ) : (
@@ -1165,11 +1117,11 @@ export default function App() {
       )}
 
       {showIngestModal && (
-        <div className="lp-modal-backdrop" role="dialog" aria-modal="true" aria-label="Register Custom Lot or ERP CSV">
+        <div className="lp-modal-backdrop" role="dialog" aria-modal="true" aria-label="Register Production Lot or Import CSV">
           <div className="lp-modal lp-modal--wide">
             <div className="lp-modal-header">
               <h3 className="lp-modal-title">
-                Register Custom Lot / ERP Batch CSV ({projectKey})
+                Register Production Lot / Import CSV ({projectKey})
               </h3>
             </div>
             <form onSubmit={(e) => void handleSubmitCustomLot(e)}>
@@ -1185,7 +1137,7 @@ export default function App() {
                     className={`lp-mode-btn ${ingestMode === 'single' ? 'lp-mode-btn--active' : ''}`}
                     onClick={() => setIngestMode('single')}
                   >
-                    Single Custom Lot Form
+                    Register Single Production Lot
                   </button>
                   <button
                     type="button"
@@ -1205,6 +1157,7 @@ export default function App() {
                         className="lp-input"
                         value={customLotId}
                         onChange={(e) => setCustomLotId(e.target.value)}
+                        placeholder="e.g. BATCH-AMOX-892"
                         required
                       />
                     </div>
@@ -1215,6 +1168,7 @@ export default function App() {
                         className="lp-input"
                         value={customMaterial}
                         onChange={(e) => setCustomMaterial(e.target.value)}
+                        placeholder="e.g. Amoxicillin 500mg Blister Batch 892"
                         required
                       />
                     </div>
@@ -1257,6 +1211,7 @@ export default function App() {
                         className="lp-input"
                         value={customUnits}
                         onChange={(e) => setCustomUnits(e.target.value)}
+                        placeholder="e.g. 24000"
                       />
                     </div>
                     <div className="lp-field">
@@ -1279,6 +1234,7 @@ export default function App() {
                         className="lp-input"
                         value={customPlant}
                         onChange={(e) => setCustomPlant(e.target.value)}
+                        placeholder="e.g. Baddi Unit II - Sterile Packaging"
                       />
                     </div>
                   </div>
@@ -1292,9 +1248,9 @@ export default function App() {
                         <button
                           type="button"
                           className="lp-link-btn"
-                          onClick={() => setCsvText(SAMPLE_ERP_CSV)}
+                          onClick={() => setCsvText(CSV_FORMAT_EXAMPLE)}
                         >
-                          Load Sample ERP CSV
+                          Load CSV Format Example
                         </button>
                         <label className="lp-link-btn" style={{ cursor: 'pointer' }}>
                           Upload .csv
@@ -1310,9 +1266,10 @@ export default function App() {
                     <textarea
                       id="lp-erp-csv"
                       className="lp-textarea"
-                      rows={5}
+                      rows={6}
                       value={csvText}
                       onChange={(e) => setCsvText(e.target.value)}
+                      placeholder="Paste ERP CSV rows or click Load CSV Format Example / Upload .csv"
                     />
                   </div>
                 )}
@@ -1335,7 +1292,7 @@ export default function App() {
                   {registeringLots
                     ? 'Creating Jira Issues & Signing Audit…'
                     : ingestMode === 'single'
-                      ? 'Register Custom Lot'
+                      ? 'Register Production Lot'
                       : 'Import ERP CSV Batch'}
                 </button>
               </div>
