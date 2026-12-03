@@ -57,7 +57,8 @@ const MCP_TOOLS = [
 ];
 
 function buildSkillMarkdown(siteUrl: string, projectKey: string): string {
-  const cleanSite = (siteUrl || 'https://one-atlas-crto.atlassian.net').replace(/\/$/, '');
+  const cleanSite = (siteUrl ?? '').trim().replace(/\/$/, '');
+  const siteSummary = cleanSite ? `site \`${cleanSite}\`` : 'your Atlassian Cloud site';
   return `---
 name: lotpulse-capa-mcp
 description: Pharmaceutical GMP lot genealogy, blast-radius recall tracing, cascade quarantine, CAPA planning, and FDA 21 CFR Part 11 dossier automation across Jira and Confluence via Atlassian Rovo MCP.
@@ -67,7 +68,7 @@ mcp_endpoint: ${MCP_ENDPOINT}
 
 # LotPulse CAPA Investigator — Atlassian Rovo MCP Skill
 
-Connect Claude Code, Cursor, Gemini CLI, or Codex to **LotPulse CAPA** on Atlassian Forge (\`${APP_ARI}\`, site \`${cleanSite}\`).
+Connect Claude Code, Cursor, Gemini CLI, or Codex to **LotPulse CAPA** on Atlassian Forge (\`${APP_ARI}\`, ${siteSummary}).
 
 ## 1. MCP Client JSON Configuration
 
@@ -100,7 +101,7 @@ async function copyText(text: string): Promise<boolean> {
 
 export function McpSkillTab({ siteUrl, projectKey, onNotify }: McpSkillTabProps) {
   const skillContent = buildSkillMarkdown(siteUrl, projectKey);
-  const cleanSite = (siteUrl || 'https://one-atlas-crto.atlassian.net').replace(/\/$/, '');
+  const cleanSite = (siteUrl ?? '').trim().replace(/\/$/, '');
 
   const handleCopy = async (label: string, text: string) => {
     try {
@@ -175,7 +176,14 @@ export function McpSkillTab({ siteUrl, projectKey, onNotify }: McpSkillTabProps)
             <pre className="lp-code-block">{MCP_CLIENT_CONFIG}</pre>
             <div className="lp-mcp-admin-note">
               <strong>Atlassian Admin Tip:</strong> Enable external Rovo MCP OAuth in{' '}
-              <code>Atlassian Admin → Security → Connected Apps</code> for <code>{cleanSite}</code>{' '}
+              <code>Atlassian Admin → Security → Connected Apps</code>{' '}
+              {cleanSite ? (
+                <>
+                  for <code>{cleanSite}</code>
+                </>
+              ) : (
+                'for your Atlassian Cloud site'
+              )}{' '}
               so external AI agents can authenticate against <code>LotPulse CAPA MCP</code>.
             </div>
           </div>
@@ -189,7 +197,7 @@ export function McpSkillTab({ siteUrl, projectKey, onNotify }: McpSkillTabProps)
             </div>
             <h3 className="lp-twg-card-title">Open-Source Agent Runbook</h3>
             <p className="lp-twg-card-desc">
-              Ships in repository root (<code>D:\codegeist-2026\skill.md</code>) with 21 CFR Part 11
+              Ships in repository root (<code>skill.md</code>) with 21 CFR Part 11
               invocation sequencing and no-hallucination regulatory guardrails.
             </p>
             <pre className="lp-code-block lp-code-block--short">{skillContent}</pre>

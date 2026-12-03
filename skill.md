@@ -25,7 +25,7 @@ Add the following remote MCP server entry to your client configuration (`.mcp.js
 ```
 
 > **Site Administrator Prerequisites:**
-> Enable Rovo MCP access in **Atlassian Admin -> Security -> Connected Apps** (`one-atlas-crto.atlassian.net`) so OAuth tokens for the active Jira & Confluence user authorize calls to `LotPulse CAPA MCP`.
+> Enable Rovo MCP access in **Atlassian Admin -> Security -> Connected Apps** for your Atlassian Cloud site so OAuth tokens for the active Jira & Confluence user authorize calls to `LotPulse CAPA MCP`.
 
 ## 2. Exposed MCP Tools (5 Forge Actions)
 

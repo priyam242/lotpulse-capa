@@ -100,8 +100,8 @@ const PANEL_REASON_CODES = [
 ];
 
 function getJiraIssueUrl(siteUrl: string, issueKey: string): string {
-  const cleanSite = siteUrl ? siteUrl.replace(/\/$/, '') : 'https://one-atlas-crto.atlassian.net';
-  return `${cleanSite}/browse/${issueKey}`;
+  const cleanSite = siteUrl ? siteUrl.replace(/\/$/, '') : '';
+  return cleanSite ? `${cleanSite}/browse/${issueKey}` : `/browse/${issueKey}`;
 }
 
 function openExternalUrl(event: React.MouseEvent<HTMLAnchorElement>, url: string): void {
@@ -118,9 +118,13 @@ function openJiraIssue(
 ): void {
   event.preventDefault();
   const fullUrl = getJiraIssueUrl(siteUrl, issueKey);
-  router.open(fullUrl).catch(() => {
-    router.navigate(`/browse/${issueKey}`);
-  });
+  if (fullUrl.startsWith('http')) {
+    router.open(fullUrl).catch(() => {
+      router.navigate(`/browse/${issueKey}`);
+    });
+    return;
+  }
+  router.navigate(`/browse/${issueKey}`);
 }
 
 async function callResolver<T>(
@@ -769,7 +773,7 @@ export default function App() {
 
   const projectKey = workspace?.projectKey ?? selectedProjectKey ?? 'CAPA';
   const projectName = workspace?.projectName ?? 'Jira Space';
-  const siteUrl = workspace?.siteUrl ?? 'https://one-atlas-crto.atlassian.net';
+  const siteUrl = workspace?.siteUrl ?? '';
   const availableProjects = workspace?.availableProjects ?? [
     { key: projectKey, name: projectName }
   ];
