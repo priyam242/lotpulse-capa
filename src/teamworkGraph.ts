@@ -76,7 +76,15 @@ async function fetchCrossSpaceJiraSignals(params: {
   );
   const seedKeySet = new Set(params.lots.map((l) => l.jiraIssueKey));
 
-  const jql = `project = INV OR text ~ "LOT-API-2026-409" OR text ~ "AMOX" OR text ~ "RX-04" OR text ~ "SHP-GUJ-112" ORDER BY updated DESC`;
+  const dynamicTerms = params.lots
+    .slice(0, 8)
+    .map((lot) => lot.lotId.replace(/[^A-Za-z0-9_-]/g, ''))
+    .filter(Boolean)
+    .map((id) => `text ~ "${id}"`);
+  const jql =
+    dynamicTerms.length > 0
+      ? `project = INV OR ${dynamicTerms.join(' OR ')} ORDER BY updated DESC`
+      : 'project = INV ORDER BY updated DESC';
 
   try {
     const res = await api.asUser().requestJira(route`/rest/api/3/search/jql`, {
@@ -198,7 +206,7 @@ async function discoverLiveConfluenceDossiers(params: {
         upperTitle.includes('FDA') ||
         upperTitle.includes('RECALL') ||
         upperTitle.includes('LOTPULSE') ||
-        upperTitle.includes('LOT-API-2026-409') ||
+        Boolean(params.rootLotId && upperTitle.includes(params.rootLotId.toUpperCase())) ||
         upperTitle.includes('CAPA');
 
       if (!matchesDossier) continue;
@@ -242,6 +250,13 @@ interface TeamworkGraphProbeResult {
 }
 
 async function probeTeamworkGraphApi(focusLotId: string): Promise<TeamworkGraphProbeResult> {
+  if (!focusLotId) {
+    return {
+      twgApiUsed: false,
+      dataSource: 'LIVE_REST_HYBRID',
+      twgNote: 'No production lots registered yet in this space.'
+    };
+  }
   if (typeof api.asUser().requestTeamworkGraph !== 'function') {
     return {
       twgApiUsed: false,
@@ -324,11 +339,6 @@ export async function getTeamworkGraphContextService(params: {
     | LotRegistryState
     | undefined;
 
-  const focusLotId =
-    typeof params.rootLotId === 'string' && params.rootLotId.trim()
-      ? params.rootLotId.trim()
-      : 'LOT-API-2026-409';
-
   const seeded = Boolean(rawRegistry?.seeded && rawRegistry.lots.length > 0);
   const { registry } =
     rawRegistry && seeded
@@ -344,6 +354,13 @@ export async function getTeamworkGraphContextService(params: {
         };
 
   const lots = registry.lots;
+  const requestedRoot =
+    typeof params.rootLotId === 'string' ? params.rootLotId.trim() : '';
+  const focusLotId =
+    lots.find((l) => l.lotId === requestedRoot)?.lotId ??
+    lots.find((l) => l.nodeType === 'API_RAW_MATERIAL')?.lotId ??
+    lots[0]?.lotId ??
+    requestedRoot;
   const siteBase = (projectInfo.siteUrl || registry.siteUrl || 'https://one-atlas-crto.atlassian.net').replace(/\/$/, '');
 
   const storedPlans =

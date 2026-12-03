@@ -33,7 +33,7 @@ function strInput(payload: RovoActionPayload, keys: string[]): string {
 export async function traceLotBlastRadius(payload: RovoActionPayload, context?: unknown) {
   const ctx = extractContext(payload, context);
   const projectKey = strInput(payload, ['projectKey', 'spaceKey']) || undefined;
-  const lotId = strInput(payload, ['lotId', 'rootLotId']) || 'LOT-API-2026-409';
+  const lotId = strInput(payload, ['lotId', 'rootLotId']) || undefined;
 
   const graph = await getBlastRadiusGraphService({
     context: ctx,
@@ -73,7 +73,10 @@ export async function traceLotBlastRadius(payload: RovoActionPayload, context?: 
 export async function executeCascadeQuarantine(payload: RovoActionPayload, context?: unknown) {
   const ctx = extractContext(payload, context);
   const projectKey = strInput(payload, ['projectKey', 'spaceKey']) || undefined;
-  const rootLotId = strInput(payload, ['rootLotId', 'lotId']) || 'LOT-API-2026-409';
+  const rootLotId = strInput(payload, ['rootLotId', 'lotId']);
+  if (!rootLotId) {
+    throw new Error('Explicit rootLotId (or lotId) is required to execute cascade quarantine.');
+  }
   const reasonCode = strInput(payload, ['reasonCode']) || 'ICH-M7-NITROSAMINE';
   const notes =
     strInput(payload, ['notes']) ||
@@ -106,7 +109,7 @@ export async function createCapaInvestigationPlan(
 ) {
   const ctx = extractContext(payload, context);
   const projectKey = strInput(payload, ['projectKey', 'spaceKey']) || undefined;
-  const rootLotId = strInput(payload, ['rootLotId', 'lotId']) || 'LOT-API-2026-409';
+  const rootLotId = strInput(payload, ['rootLotId', 'lotId']) || undefined;
   const planTitle = strInput(payload, ['planTitle', 'title']) || undefined;
   const ownerNotes = strInput(payload, ['ownerNotes', 'notes']) || undefined;
 
@@ -133,7 +136,7 @@ export async function createCapaInvestigationPlan(
 export async function generateFdaRecallDossier(payload: RovoActionPayload, context?: unknown) {
   const ctx = extractContext(payload, context);
   const projectKey = strInput(payload, ['projectKey']) || undefined;
-  const rootLotId = strInput(payload, ['rootLotId', 'lotId']) || 'LOT-API-2026-409';
+  const rootLotId = strInput(payload, ['rootLotId', 'lotId']) || undefined;
   const spaceKey = strInput(payload, ['spaceKey', 'confluenceSpaceKey']) || undefined;
   const alertClassification = strInput(payload, ['alertClassification']) || undefined;
 

@@ -12,6 +12,7 @@ import {
   issueIndexKey,
   LOT_ID_PATTERN,
   postJiraAdfComment,
+  purgeSpaceRegistryService,
   refreshLiveJiraStatuses,
   registerLotsService,
   registryKey,
@@ -29,6 +30,7 @@ import {
   IssueGenealogyResponse,
   LotRecord,
   LotRegistryState,
+  PurgeSpaceRegistryResponse,
   QuarantineCascadeResponse,
   QuarantineStatus,
   RegisterLotsResponse,
@@ -306,6 +308,14 @@ resolver.define('importLotsBatch', async (req): Promise<RegisterLotsResponse> =>
     lotsInput: rawLots as CustomLotInput[],
     reasonCode: 'ERP-CSV-BATCH-IMPORT',
     sourceLabel: 'ERP Batch CSV Ingestion'
+  });
+});
+
+resolver.define('purgeSpaceRegistry', async (req): Promise<PurgeSpaceRegistryResponse> => {
+  const context = (req.context ?? {}) as ResolverContext;
+  return purgeSpaceRegistryService({
+    context,
+    projectKey: req.payload?.projectKey
   });
 });
 

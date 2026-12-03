@@ -269,3 +269,8 @@ export interface RegisterLotsResponse {
   skippedLotIds: string[];
   auditRecord: ComplianceAuditRecord | null;
 }
+
+export interface PurgeSpaceRegistryResponse {
+  registry: LotRegistryState;
+  deletedLotCount: number;
+}

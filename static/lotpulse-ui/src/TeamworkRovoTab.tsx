@@ -42,23 +42,25 @@ export function TeamworkRovoTab({
   onOpenExternalUrl,
   onNotify
 }: TeamworkRovoTabProps) {
-  const defaultPrompt = `Trace blast radius for ${rootLotId || 'LOT-API-2026-409'} in ${projectKey}, summarize exposed blister packs and linked INV signals, then create a CAPA plan and generate an FDA Recall Dossier in Confluence.`;
+  const targetLotLabel = rootLotId || '<ROOT_LOT_ID>';
+  const defaultPrompt = `Trace blast radius for ${targetLotLabel} in ${projectKey}, summarize exposed units and linked INV signals, then create a CAPA plan and generate an FDA Recall Dossier in Confluence.`;
 
   const [rovoPrompt, setRovoPrompt] = useState<string>(defaultPrompt);
   const [selectedSpaceKey, setSelectedSpaceKey] = useState<string>('');
   const [planTitle, setPlanTitle] = useState<string>(
-    `Class I Recall CAPA Investigation — ${rootLotId || 'LOT-API-2026-409'}`
+    `Class I Recall CAPA Investigation — ${targetLotLabel}`
   );
   const [ownerNotes, setOwnerNotes] = useState<string>(
-    'Verify supplier nitrosamine COA, execute reactor cleaning validation on RX-04, and reconcile distributor quarantine confirmations.'
+    'Verify supplier COA, execute equipment cleaning validation, and reconcile distributor quarantine confirmations.'
   );
   const [launchingRovo, setLaunchingRovo] = useState<boolean>(false);
 
   useEffect(() => {
+    const nextTargetLot = rootLotId || '<ROOT_LOT_ID>';
     setRovoPrompt(
-      `Trace blast radius for ${rootLotId || 'LOT-API-2026-409'} in ${projectKey}, summarize exposed blister packs and linked INV signals, then create a CAPA plan and generate an FDA Recall Dossier in Confluence.`
+      `Trace blast radius for ${nextTargetLot} in ${projectKey}, summarize exposed units and linked INV signals, then create a CAPA plan and generate an FDA Recall Dossier in Confluence.`
     );
-    setPlanTitle(`Class I Recall CAPA Investigation — ${rootLotId || 'LOT-API-2026-409'}`);
+    setPlanTitle(`Class I Recall CAPA Investigation — ${nextTargetLot}`);
   }, [projectKey, rootLotId]);
 
   useEffect(() => {

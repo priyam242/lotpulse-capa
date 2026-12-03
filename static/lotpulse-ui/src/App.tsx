@@ -15,6 +15,7 @@ import {
   LotNodeType,
   LotRecord,
   LotRegistryState,
+  PurgeSpaceRegistryResponse,
   QuarantineCascadeResponse,
   QuarantineStatus,
   RecallSeverity,
@@ -25,12 +26,8 @@ import {
 type ModuleSurface = 'globalPage' | 'projectPage' | 'issuePanel';
 type WorkspaceTab = 'overview' | 'graph' | 'audit' | 'teamwork' | 'mcp';
 
-const CSV_FORMAT_EXAMPLE = `lotId,materialName,stage,parentLotId,affectedUnits,plantLocation,severity
-LOT-API-2026-409,Amoxicillin Trihydrate API Lot 409,API_RAW_MATERIAL,,2500,API Synthesis Plant — Ankleshwar Unit 4,CLASS_I
-RX-04,Fluid Bed Reactor & Granulator Line 04,EQUIPMENT_UNIT,LOT-API-2026-409,1,Formulation Line RX-04 — Baddi Plant II,CLASS_I
-BATCH-AMOX-881,Amoxicillin 500mg Blister Batch 881,FINISHED_BATCH,RX-04,36000,Packaging Line PK-02 — Baddi Plant II,CLASS_I
-BATCH-AMOX-884,Amoxicillin 500mg Blister Batch 884,FINISHED_BATCH,RX-04,12000,Packaging Line PK-03 — Baddi Plant II,CLASS_I
-SHP-GUJ-112,Apollo & District Civil Hospital Dispatch 112,DISTRIBUTOR_SHIPMENT,BATCH-AMOX-881,18000,Ahmedabad Cold-Chain Hub GJ-03,CLASS_I`;
+const CSV_HEADER_LINE =
+  'lotId,materialName,stage,parentLotId,affectedUnits,plantLocation,severity';
 
 function parseErpCsvRows(rawCsv: string): CustomLotInput[] {
   const lines = rawCsv
@@ -141,7 +138,7 @@ export default function App() {
   const [surface, setSurface] = useState<ModuleSurface>('projectPage');
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('overview');
   const [selectedProjectKey, setSelectedProjectKey] = useState<string>('');
-  const [selectedRootLotId, setSelectedRootLotId] = useState<string>('LOT-API-2026-409');
+  const [selectedRootLotId, setSelectedRootLotId] = useState<string>('');
 
   const [loading, setLoading] = useState<boolean>(true);
   const [quarantining, setQuarantining] = useState<boolean>(false);
@@ -150,6 +147,8 @@ export default function App() {
   const [teamworkLoading, setTeamworkLoading] = useState<boolean>(false);
   const [updatingLotId, setUpdatingLotId] = useState<string | null>(null);
   const [registeringLots, setRegisteringLots] = useState<boolean>(false);
+  const [purgingRegistry, setPurgingRegistry] = useState<boolean>(false);
+  const [confirmPurgeSpace, setConfirmPurgeSpace] = useState<boolean>(false);
   const [showIngestModal, setShowIngestModal] = useState<boolean>(false);
   const [ingestMode, setIngestMode] = useState<'single' | 'csv'>('single');
   const [customLotId, setCustomLotId] = useState<string>('');
@@ -180,24 +179,22 @@ export default function App() {
       setWorkspace(ws);
       setSelectedProjectKey(ws.projectKey);
 
-      const focusLot = rootLotOverride || selectedRootLotId || 'LOT-API-2026-409';
+      const focusLot = rootLotOverride !== undefined ? rootLotOverride : selectedRootLotId;
       const [graph, audit, twg] = await Promise.all([
         callResolver<BlastRadiusGraphResponse>('getBlastRadiusGraph', {
           projectKey: ws.projectKey,
-          rootLotId: focusLot
+          rootLotId: focusLot || undefined
         }),
         callResolver<ComplianceAuditResponse>('getComplianceAuditLog', {
           projectKey: ws.projectKey
         }),
         callResolver<TeamworkGraphContextResponse>('getTeamworkGraphContext', {
           projectKey: ws.projectKey,
-          rootLotId: focusLot
+          rootLotId: focusLot || undefined
         }).catch(() => null)
       ]);
       setGraphData(graph);
-      if (graph.rootLotId) {
-        setSelectedRootLotId(graph.rootLotId);
-      }
+      setSelectedRootLotId(graph.rootLotId || '');
       setAuditData(audit);
       if (twg) {
         setTeamworkData(twg);
@@ -245,15 +242,59 @@ export default function App() {
 
   const handleSpaceSwitch = async (nextProjectKey: string) => {
     setSelectedProjectKey(nextProjectKey);
+    setSelectedRootLotId('');
+    setConfirmPurgeSpace(false);
     setLoading(true);
     setError(null);
     setBanner(null);
     try {
-      await loadWorkspaceBundle(nextProjectKey, 'LOT-API-2026-409');
+      await loadWorkspaceBundle(nextProjectKey, '');
     } catch (err) {
       setError(err instanceof Error ? err.message : `Failed to switch Jira space to ${nextProjectKey}.`);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handlePurgeSpaceRegistry = async () => {
+    const targetKey = workspace?.projectKey || selectedProjectKey;
+    if (!targetKey) return;
+    setPurgingRegistry(true);
+    setError(null);
+    try {
+      const res = await callResolver<PurgeSpaceRegistryResponse>('purgeSpaceRegistry', {
+        projectKey: targetKey
+      });
+      setWorkspace(res.registry);
+      setSelectedRootLotId('');
+      setSearchTerm('');
+      setStageFilter('ALL');
+      const [graph, audit, twg] = await Promise.all([
+        callResolver<BlastRadiusGraphResponse>('getBlastRadiusGraph', {
+          projectKey: res.registry.projectKey
+        }),
+        callResolver<ComplianceAuditResponse>('getComplianceAuditLog', {
+          projectKey: res.registry.projectKey
+        }),
+        callResolver<TeamworkGraphContextResponse>('getTeamworkGraphContext', {
+          projectKey: res.registry.projectKey
+        }).catch(() => null)
+      ]);
+      setGraphData(graph);
+      setAuditData(audit);
+      if (twg) {
+        setTeamworkData(twg);
+      }
+      setConfirmPurgeSpace(false);
+      setBanner(
+        `Cleared ${res.registry.projectKey} space registry (${res.deletedLotCount} lot(s) wiped to 0).`
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : `Failed to clear space registry for ${targetKey}.`
+      );
+    } finally {
+      setPurgingRegistry(false);
     }
   };
 
@@ -481,20 +522,22 @@ export default function App() {
       }
 
       setWorkspace(res.registry);
+      const nextFocusLot = selectedRootLotId || res.createdLots[0]?.lotId || '';
       const [graph, audit, twg] = await Promise.all([
         callResolver<BlastRadiusGraphResponse>('getBlastRadiusGraph', {
           projectKey: res.registry.projectKey,
-          rootLotId: selectedRootLotId
+          rootLotId: nextFocusLot || undefined
         }),
         callResolver<ComplianceAuditResponse>('getComplianceAuditLog', {
           projectKey: res.registry.projectKey
         }),
         callResolver<TeamworkGraphContextResponse>('getTeamworkGraphContext', {
           projectKey: res.registry.projectKey,
-          rootLotId: selectedRootLotId
+          rootLotId: nextFocusLot || undefined
         })
       ]);
       setGraphData(graph);
+      setSelectedRootLotId(graph.rootLotId || nextFocusLot);
       setAuditData(audit);
       setTeamworkData(twg);
       setShowIngestModal(false);
@@ -767,10 +810,40 @@ export default function App() {
             type="button"
             className="lp-btn lp-btn--secondary"
             onClick={() => void loadSurfaceData(projectKey)}
-            disabled={loading || quarantining}
+            disabled={loading || quarantining || purgingRegistry}
           >
             Refresh Live Jira
           </button>
+          {confirmPurgeSpace ? (
+            <>
+              <button
+                type="button"
+                className="lp-btn lp-btn--secondary"
+                onClick={() => void handlePurgeSpaceRegistry()}
+                disabled={loading || quarantining || registeringLots || purgingRegistry}
+              >
+                {purgingRegistry ? 'Clearing…' : `Confirm Clear (${projectKey})`}
+              </button>
+              <button
+                type="button"
+                className="lp-btn lp-btn--secondary"
+                onClick={() => setConfirmPurgeSpace(false)}
+                disabled={purgingRegistry}
+              >
+                Cancel
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              className="lp-btn lp-btn--secondary"
+              onClick={() => setConfirmPurgeSpace(true)}
+              disabled={loading || quarantining || registeringLots || purgingRegistry}
+              title={`Clear all stored lots, edges, and audit records for ${projectKey}`}
+            >
+              Clear Space Registry
+            </button>
+          )}
           <button
             type="button"
             className="lp-btn lp-btn--primary"
@@ -778,7 +851,7 @@ export default function App() {
               setIngestMode('single');
               setShowIngestModal(true);
             }}
-            disabled={loading || quarantining}
+            disabled={loading || quarantining || purgingRegistry}
           >
             + Register Production Lot / Import CSV
           </button>
@@ -1157,7 +1230,7 @@ export default function App() {
                         className="lp-input"
                         value={customLotId}
                         onChange={(e) => setCustomLotId(e.target.value)}
-                        placeholder="e.g. BATCH-AMOX-892"
+                        placeholder="e.g. LOT-RAW-101"
                         required
                       />
                     </div>
@@ -1168,7 +1241,7 @@ export default function App() {
                         className="lp-input"
                         value={customMaterial}
                         onChange={(e) => setCustomMaterial(e.target.value)}
-                        placeholder="e.g. Amoxicillin 500mg Blister Batch 892"
+                        placeholder="e.g. API Raw Material Lot 101"
                         required
                       />
                     </div>
@@ -1194,7 +1267,7 @@ export default function App() {
                         list="lp-parent-lots"
                         value={customParentLotId}
                         onChange={(e) => setCustomParentLotId(e.target.value)}
-                        placeholder="e.g. RX-04"
+                        placeholder="e.g. EQP-LINE-01"
                       />
                       <datalist id="lp-parent-lots">
                         {(workspace?.lots ?? []).map((l) => (
@@ -1211,7 +1284,7 @@ export default function App() {
                         className="lp-input"
                         value={customUnits}
                         onChange={(e) => setCustomUnits(e.target.value)}
-                        placeholder="e.g. 24000"
+                        placeholder="e.g. 1000"
                       />
                     </div>
                     <div className="lp-field">
@@ -1234,7 +1307,7 @@ export default function App() {
                         className="lp-input"
                         value={customPlant}
                         onChange={(e) => setCustomPlant(e.target.value)}
-                        placeholder="e.g. Baddi Unit II - Sterile Packaging"
+                        placeholder="e.g. GMP Manufacturing Unit A"
                       />
                     </div>
                   </div>
@@ -1242,16 +1315,9 @@ export default function App() {
                   <div className="lp-field">
                     <div className="lp-twg-prompt-row">
                       <label htmlFor="lp-erp-csv" className="lp-field-label">
-                        CSV Columns: <code>lotId,materialName,stage,parentLotId,affectedUnits,plantLocation,severity</code>
+                        CSV Columns: <code>{CSV_HEADER_LINE}</code>
                       </label>
                       <div className="lp-twg-presets">
-                        <button
-                          type="button"
-                          className="lp-link-btn"
-                          onClick={() => setCsvText(CSV_FORMAT_EXAMPLE)}
-                        >
-                          Load CSV Format Example
-                        </button>
                         <label className="lp-link-btn" style={{ cursor: 'pointer' }}>
                           Upload .csv
                           <input
@@ -1269,7 +1335,7 @@ export default function App() {
                       rows={6}
                       value={csvText}
                       onChange={(e) => setCsvText(e.target.value)}
-                      placeholder="Paste ERP CSV rows or click Load CSV Format Example / Upload .csv"
+                      placeholder={`${CSV_HEADER_LINE}\nPaste ERP CSV rows or click Upload .csv`}
                     />
                   </div>
                 )}

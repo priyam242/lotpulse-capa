@@ -20,6 +20,7 @@ import {
   LotRecord,
   LotRegistryState,
   ProjectSummary,
+  PurgeSpaceRegistryResponse,
   QuarantineCascadeResponse,
   QuarantineStatus,
   RecallSeverity,
@@ -1673,5 +1674,46 @@ export async function registerLotsService(params: {
     createdLots,
     skippedLotIds,
     auditRecord
+  };
+}
+
+export async function purgeSpaceRegistryService(params: {
+  context: ResolverContext;
+  projectKey?: unknown;
+}): Promise<PurgeSpaceRegistryResponse> {
+  const projectInfo = await resolveTargetProject(params.context, params.projectKey);
+  const existing = (await kvs.get(registryKey(projectInfo.projectKey))) as
+    | LotRegistryState
+    | undefined;
+
+  const issueKeysToDelete = (existing?.lots ?? [])
+    .map((lot) => lot.jiraIssueKey)
+    .filter((key) => typeof key === 'string' && key.trim().length > 0);
+
+  await Promise.all(
+    issueKeysToDelete.map((issueKey) =>
+      kvs.delete(issueIndexKey(issueKey)).catch(() => undefined)
+    )
+  );
+
+  await Promise.all([
+    kvs.delete(registryKey(projectInfo.projectKey)).catch(() => undefined),
+    kvs.delete(edgesKey(projectInfo.projectKey)).catch(() => undefined),
+    kvs.delete(auditKey(projectInfo.projectKey)).catch(() => undefined),
+    kvs.delete(capaPlansKey(projectInfo.projectKey)).catch(() => undefined),
+    kvs.delete(dossiersKey(projectInfo.projectKey)).catch(() => undefined)
+  ]);
+
+  return {
+    registry: {
+      projectKey: projectInfo.projectKey,
+      projectName: projectInfo.projectName,
+      siteUrl: projectInfo.siteUrl,
+      seeded: false,
+      lots: [],
+      edges: [],
+      availableProjects: projectInfo.availableProjects
+    },
+    deletedLotCount: existing?.lots?.length ?? 0
   };
 }

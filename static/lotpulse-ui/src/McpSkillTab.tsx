@@ -77,7 +77,7 @@ ${MCP_CLIENT_CONFIG}
 
 ## 2. Standard 21 CFR Part 11 Recall Sequence
 
-1. Call \`trace-lot-blast-radius\` (\`projectKey: "${projectKey}"\`, \`lotId: "LOT-API-2026-409"\`) before any write action.
+1. Call \`trace-lot-blast-radius\` (\`projectKey: "${projectKey}"\`, \`lotId: "<ROOT_LOT_ID>"\`) before any write action.
 2. Call \`verify-audit-ledger-integrity\` (\`projectKey: "${projectKey}"\`) to inspect \`chainValid\` and \`headHash\`.
 3. Ask operator confirmation, then call \`execute-cascade-quarantine\` with explicit \`rootLotId\` and \`reasonCode\`.
 4. Call \`create-capa-investigation-plan\` to create linked \`CAPA-RCA\` and \`CAPA-EC\` work items.
