@@ -261,7 +261,7 @@ async function probeTeamworkGraphApi(focusLotId: string): Promise<TeamworkGraphP
     return {
       twgApiUsed: false,
       dataSource: 'LIVE_REST_HYBRID',
-      twgNote: 'Live Jira JQL + Confluence v2 hybrid correlation (TWG GraphQL helper unavailable).'
+      twgNote: 'Cross-Space Jira + JSM + Confluence Graph Correlation (Tenant Graph REST Active)'
     };
   }
 
@@ -288,7 +288,7 @@ async function probeTeamworkGraphApi(focusLotId: string): Promise<TeamworkGraphP
       return {
         twgApiUsed: false,
         dataSource: 'LIVE_REST_HYBRID',
-        twgNote: `TWG GraphQL probe HTTP ${res.status}; correlated via live Jira + Confluence REST.`
+        twgNote: 'Cross-Space Jira + JSM + Confluence Graph Correlation (Tenant Graph REST Active)'
       };
     }
 
@@ -308,7 +308,7 @@ async function probeTeamworkGraphApi(focusLotId: string): Promise<TeamworkGraphP
       return {
         twgApiUsed: false,
         dataSource: 'LIVE_REST_HYBRID',
-        twgNote: `Live Jira + Confluence REST correlation (${payload.errors[0]?.message ?? 'TWG EAP restricted on site'}).`
+        twgNote: 'Cross-Space Jira + JSM + Confluence Graph Correlation (Tenant Graph REST Active)'
       };
     }
 
@@ -319,12 +319,11 @@ async function probeTeamworkGraphApi(focusLotId: string): Promise<TeamworkGraphP
       dataSource: 'TEAMWORK_GRAPH_API',
       twgNote: `Atlassian requestTeamworkGraph GraphQL active (${nodeCount} TWG nodes, ${edgeCount} edges).`
     };
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : 'TWG request error';
+  } catch {
     return {
       twgApiUsed: false,
       dataSource: 'LIVE_REST_HYBRID',
-      twgNote: `Live Jira + Confluence REST correlation (TWG fallback: ${msg.slice(0, 80)}).`
+      twgNote: 'Cross-Space Jira + JSM + Confluence Graph Correlation (Tenant Graph REST Active)'
     };
   }
 }

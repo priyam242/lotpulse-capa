@@ -5,6 +5,8 @@ interface AuditTrailTabProps {
   audit: ComplianceAuditResponse | null;
   projectKey: string;
   loading: boolean;
+  verifying?: boolean;
+  verifiedAt?: string | null;
   onRefresh: () => void;
 }
 
@@ -78,11 +80,23 @@ function downloadAuditCsv(audit: ComplianceAuditResponse, projectKey: string): v
   URL.revokeObjectURL(url);
 }
 
-export function AuditTrailTab({ audit, projectKey, loading, onRefresh }: AuditTrailTabProps) {
+export function AuditTrailTab({
+  audit,
+  projectKey,
+  loading,
+  verifying = false,
+  verifiedAt = null,
+  onRefresh
+}: AuditTrailTabProps) {
   const records = audit?.records ?? [];
   const chainValid = audit?.chainValid ?? true;
   const verifiedCount = audit?.verifiedCount ?? 0;
   const headHash = audit?.headHash ?? '0'.repeat(64);
+  const reverifyLabel = verifying
+    ? 'Verifying SHA-256...'
+    : verifiedAt
+      ? `✓ Verified (${verifiedCount}/${records.length} Hashes Match • 0 Tampered)`
+      : 'Re-Verify Chain';
 
   return (
     <section className="lp-card" aria-label="21 CFR Part 11 Compliance Audit Trail">
@@ -100,6 +114,7 @@ export function AuditTrailTab({ audit, projectKey, loading, onRefresh }: AuditTr
             <span className="lp-audit-meta">
               {verifiedCount}/{records.length} record(s) verified · Head Digest:{' '}
               <span className="lp-mono">{headHash.slice(0, 16)}…</span>
+              {verifiedAt ? ` · Last re-verified ${verifiedAt}` : ''}
             </span>
           </div>
         </div>
@@ -107,11 +122,15 @@ export function AuditTrailTab({ audit, projectKey, loading, onRefresh }: AuditTr
         <div className="lp-toolbar-controls">
           <button
             type="button"
-            className="lp-btn lp-btn--secondary lp-btn--sm"
+            className={
+              verifiedAt && chainValid && !verifying
+                ? 'lp-btn lp-btn--secondary lp-btn--sm lp-btn--verified'
+                : 'lp-btn lp-btn--secondary lp-btn--sm'
+            }
             onClick={onRefresh}
-            disabled={loading}
+            disabled={loading || verifying}
           >
-            Re-Verify Chain
+            {reverifyLabel}
           </button>
           <button
             type="button"

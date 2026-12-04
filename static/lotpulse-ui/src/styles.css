@@ -158,6 +158,17 @@ body {
   background: var(--lp-surface-subtle);
 }
 
+.lp-btn--verified {
+  background: #e3fcef;
+  color: #006644;
+  border-color: #79f2c0;
+  font-weight: 700;
+}
+
+.lp-btn--verified:hover:not(:disabled) {
+  background: #abf5d1;
+}
+
 .lp-btn--sm {
   padding: 5px 10px;
   font-size: 12px;

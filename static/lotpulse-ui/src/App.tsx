@@ -165,6 +165,8 @@ export default function App() {
   const [csvText, setCsvText] = useState<string>('');
   const [error, setError] = useState<string | null>(null);
   const [banner, setBanner] = useState<string | null>(null);
+  const [verifyingAudit, setVerifyingAudit] = useState<boolean>(false);
+  const [auditVerifiedAt, setAuditVerifiedAt] = useState<string | null>(null);
 
   const [workspace, setWorkspace] = useState<LotRegistryState | null>(null);
   const [graphData, setGraphData] = useState<BlastRadiusGraphResponse | null>(null);
@@ -400,13 +402,24 @@ export default function App() {
 
   const handleRefreshAudit = async () => {
     if (!workspace) return;
+    setVerifyingAudit(true);
+    setError(null);
     try {
       const audit = await callResolver<ComplianceAuditResponse>('getComplianceAuditLog', {
         projectKey: workspace.projectKey
       });
       setAuditData(audit);
+      const stamp = new Date().toISOString().replace('T', ' ').slice(0, 19) + ' UTC';
+      setAuditVerifiedAt(stamp);
+      setBanner(
+        audit.chainValid
+          ? `✓ Verified (${audit.verifiedCount}/${audit.records.length} Hashes Match • 0 Tampered) at ${stamp} · Head ${audit.headHash.slice(0, 12)}…`
+          : `⚠ Audit Chain Mismatch detected at ${stamp} (${audit.verifiedCount}/${audit.records.length} valid).`
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to verify audit log.');
+    } finally {
+      setVerifyingAudit(false);
     }
   };
 
@@ -1175,6 +1188,8 @@ export default function App() {
           audit={auditData}
           projectKey={projectKey}
           loading={loading}
+          verifying={verifyingAudit}
+          verifiedAt={auditVerifiedAt}
           onRefresh={() => void handleRefreshAudit()}
         />
       )}

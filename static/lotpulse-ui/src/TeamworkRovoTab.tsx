@@ -43,7 +43,7 @@ export function TeamworkRovoTab({
   onNotify
 }: TeamworkRovoTabProps) {
   const targetLotLabel = rootLotId || '<ROOT_LOT_ID>';
-  const defaultPrompt = `Trace blast radius for ${targetLotLabel} in ${projectKey}, summarize exposed units and linked INV signals, then create a CAPA plan and generate an FDA Recall Dossier in Confluence.`;
+  const defaultPrompt = `Trace the full blast radius for ${targetLotLabel} in ${projectKey}, calculate total exposed packs and impacted shipments, verify the 21 CFR Part 11 SHA-256 audit chain integrity, and provide an executive recall summary`;
 
   const [rovoPrompt, setRovoPrompt] = useState<string>(defaultPrompt);
   const [selectedSpaceKey, setSelectedSpaceKey] = useState<string>('');
@@ -58,7 +58,7 @@ export function TeamworkRovoTab({
   useEffect(() => {
     const nextTargetLot = rootLotId || '<ROOT_LOT_ID>';
     setRovoPrompt(
-      `Trace blast radius for ${nextTargetLot} in ${projectKey}, summarize exposed units and linked INV signals, then create a CAPA plan and generate an FDA Recall Dossier in Confluence.`
+      `Trace the full blast radius for ${nextTargetLot} in ${projectKey}, calculate total exposed packs and impacted shipments, verify the 21 CFR Part 11 SHA-256 audit chain integrity, and provide an executive recall summary`
     );
     setPlanTitle(`Class I Recall CAPA Investigation — ${nextTargetLot}`);
   }, [projectKey, rootLotId]);
@@ -333,7 +333,7 @@ export function TeamworkRovoTab({
             </p>
             {contextData?.twgNote && (
               <p className="lp-twg-subcopy" style={{ color: 'var(--lp-text-muted)' }}>
-                Telemetry: {contextData.twgNote}
+                Sync Mode: {contextData.twgNote}
               </p>
             )}
           </div>
