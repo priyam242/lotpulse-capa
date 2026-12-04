@@ -64,10 +64,16 @@ export function TeamworkRovoTab({
   }, [projectKey, rootLotId]);
 
   useEffect(() => {
-    if (!selectedSpaceKey && contextData?.confluenceSpaces && contextData.confluenceSpaces.length > 0) {
-      const preferred =
-        contextData.confluenceSpaces.find((s) => s.type === 'global') ??
-        contextData.confluenceSpaces[0];
+    const spaces = contextData?.confluenceSpaces ?? [];
+    if (spaces.length === 0) return;
+    const preferred =
+      spaces.find((s) => s.key.toUpperCase() === 'QMS') ??
+      spaces.find((s) => /qms|gmp|pharma|regulatory/i.test(s.name)) ??
+      spaces.find((s) => s.key.toUpperCase() === 'CAPA' || s.key.toUpperCase() === 'QA') ??
+      spaces.find((s) => s.type === 'global') ??
+      spaces[0];
+    const currentExists = selectedSpaceKey && spaces.some((s) => s.key === selectedSpaceKey);
+    if (!currentExists || (selectedSpaceKey === 'EO' && preferred.key !== 'EO')) {
       setSelectedSpaceKey(preferred.key);
     }
   }, [contextData, selectedSpaceKey]);

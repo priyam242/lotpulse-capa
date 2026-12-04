@@ -525,25 +525,37 @@ export default function App() {
         });
       }
 
-      setWorkspace(res.registry);
       const nextFocusLot = selectedRootLotId || res.createdLots[0]?.lotId || '';
       const [graph, audit, twg] = await Promise.all([
         callResolver<BlastRadiusGraphResponse>('getBlastRadiusGraph', {
           projectKey: res.registry.projectKey,
           rootLotId: nextFocusLot || undefined
-        }),
+        }).catch(() => null),
         callResolver<ComplianceAuditResponse>('getComplianceAuditLog', {
           projectKey: res.registry.projectKey
-        }),
+        }).catch(() => null),
         callResolver<TeamworkGraphContextResponse>('getTeamworkGraphContext', {
           projectKey: res.registry.projectKey,
           rootLotId: nextFocusLot || undefined
-        })
+        }).catch(() => null)
       ]);
-      setGraphData(graph);
-      setSelectedRootLotId(graph.rootLotId || nextFocusLot);
-      setAuditData(audit);
-      setTeamworkData(twg);
+
+      setWorkspace(res.registry);
+      if (graph) {
+        setGraphData(graph);
+        setSelectedRootLotId(graph.rootLotId || nextFocusLot);
+      } else if (nextFocusLot) {
+        setSelectedRootLotId(nextFocusLot);
+      }
+      if (audit) {
+        setAuditData(audit);
+      }
+      if (twg) {
+        setTeamworkData(twg);
+      }
+      if (ingestMode === 'csv') {
+        setCsvText('');
+      }
       setShowIngestModal(false);
 
       if (res.createdLots.length === 0) {
@@ -600,7 +612,7 @@ export default function App() {
     return { totalLots, classICount, holdCount, downstreamUnits };
   }, [workspace]);
 
-  if (loading) {
+  if (loading && !workspace && !issueData) {
     return (
       <div className={surface === 'issuePanel' ? 'lp-shell lp-shell--panel' : 'lp-shell'}>
         <div className="lp-card">

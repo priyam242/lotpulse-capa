@@ -96,10 +96,12 @@ export function BlastRadiusGraph({
       return { positioned: [] as PositionedNode[], byId: new Map<string, PositionedNode>() };
     }
 
-    const colX = [36, 294, 552, 810];
-    const nodeWidth = 210;
-    const nodeHeight = 104;
-    const canvasHeight = 360;
+    const colX = [28, 300, 572, 844];
+    const nodeWidth = 224;
+    const nodeHeight = 112;
+    const topPadding = 68;
+    const rowGap = 22;
+    const bottomPadding = 24;
 
     const byTier = new Map<number, BlastRadiusNode[]>();
     for (const node of graph.nodes) {
@@ -108,18 +110,27 @@ export function BlastRadiusGraph({
       byTier.set(node.tier, list);
     }
 
+    const maxTierCount = Math.max(
+      1,
+      ...[0, 1, 2, 3].map((tier) => (byTier.get(tier) ?? []).length)
+    );
+    const canvasHeight = Math.max(
+      368,
+      topPadding + maxTierCount * nodeHeight + Math.max(0, maxTierCount - 1) * rowGap + bottomPadding
+    );
+    const availableHeight = canvasHeight - topPadding - bottomPadding;
+
     const positioned: PositionedNode[] = [];
     const byId = new Map<string, PositionedNode>();
 
     for (let tier = 0; tier <= 3; tier += 1) {
       const tierNodes = byTier.get(tier) ?? [];
       const count = tierNodes.length;
-      const topPadding = 68;
-      const availableHeight = canvasHeight - topPadding - 20;
+      const groupHeight = count * nodeHeight + Math.max(0, count - 1) * rowGap;
+      const startY = topPadding + Math.max(0, (availableHeight - groupHeight) / 2);
 
       tierNodes.forEach((node, idx) => {
-        const slotHeight = availableHeight / Math.max(count, 1);
-        const y = Math.round(topPadding + idx * slotHeight + (slotHeight - nodeHeight) / 2);
+        const y = Math.round(startY + idx * (nodeHeight + rowGap));
         const entry: PositionedNode = {
           node,
           x: colX[tier] ?? colX[3],
@@ -132,7 +143,7 @@ export function BlastRadiusGraph({
       });
     }
 
-    return { positioned, byId };
+    return { positioned, byId, canvasHeight, colX };
   }, [graph]);
 
   if (!graph || !graph.seeded) {
@@ -249,11 +260,19 @@ export function BlastRadiusGraph({
         <div className="lp-dag-scroll">
           <svg
             className="lp-dag-svg"
-            viewBox="0 0 1056 368"
+            viewBox={`0 0 1096 ${layout.canvasHeight ?? 368}`}
             role="img"
             aria-label="Directed pharmacy recall genealogy graph"
           >
             <defs>
+              {layout.positioned.map(({ node, x, y, width, height }) => {
+                const clipId = `lp-node-clip-${node.lotId.replace(/[^A-Za-z0-9_-]/g, '_')}`;
+                return (
+                  <clipPath key={clipId} id={clipId}>
+                    <rect x={x + 6} y={y + 4} width={width - 12} height={height - 8} rx={5} />
+                  </clipPath>
+                );
+              })}
               <marker
                 id="lp-arrow-downstream"
                 viewBox="0 0 10 10"
@@ -290,14 +309,14 @@ export function BlastRadiusGraph({
             </defs>
 
             {TIER_HEADERS.map((col, idx) => {
-              const x = [36, 294, 552, 810][idx];
+              const x = (layout.colX ?? [28, 300, 572, 844])[idx];
               return (
                 <g key={col.tier}>
                   <rect
                     x={x - 10}
                     y={10}
-                    width={230}
-                    height={346}
+                    width={244}
+                    height={(layout.canvasHeight ?? 368) - 20}
                     rx={8}
                     fill="#FAFBFC"
                     stroke="#EBECF0"
@@ -318,11 +337,11 @@ export function BlastRadiusGraph({
               const to = layout.byId.get(edge.toLotId);
               if (!from || !to) return null;
 
-              const x1 = from.x + from.width;
+              const x1 = from.x + from.width + 1;
               const y1 = from.y + from.height / 2;
               const x2 = to.x - 4;
               const y2 = to.y + to.height / 2;
-              const ctrlOffset = Math.max(36, (x2 - x1) * 0.5);
+              const ctrlOffset = Math.max(24, (x2 - x1) * 0.48);
               const pathD = `M ${x1} ${y1} C ${x1 + ctrlOffset} ${y1}, ${x2 - ctrlOffset} ${y2}, ${x2} ${y2}`;
 
               const strokeColor =
@@ -346,7 +365,6 @@ export function BlastRadiusGraph({
                     fill="none"
                     stroke={strokeColor}
                     strokeWidth={strokeWidth}
-                    strokeDasharray={edge.highlighted === 'DOWNSTREAM' ? undefined : undefined}
                     markerEnd={markerId}
                   />
                 </g>
@@ -369,7 +387,9 @@ export function BlastRadiusGraph({
                   ? '#FFF8F7'
                   : '#FFFFFF';
               const titleText =
-                node.name.length > 29 ? `${node.name.slice(0, 28)}…` : node.name;
+                node.name.length > 26 ? `${node.name.slice(0, 25)}…` : node.name;
+              const clipId = `lp-node-clip-${node.lotId.replace(/[^A-Za-z0-9_-]/g, '_')}`;
+              const lotFontSize = node.lotId.length > 15 ? 10 : 11;
 
               return (
                 <g
@@ -390,74 +410,76 @@ export function BlastRadiusGraph({
                     stroke={cardBorder}
                     strokeWidth={isFocus ? 2.5 : 1.5}
                   />
-                  <text
-                    x={x + 12}
-                    y={y + 21}
-                    fontSize={11}
-                    fontWeight={700}
-                    fontFamily="SFMono-Regular, Consolas, Menlo, monospace"
-                    fill="#172B4D"
-                  >
-                    {node.lotId}
-                  </text>
-                  <rect
-                    x={x + width - 74}
-                    y={y + 9}
-                    width={64}
-                    height={16}
-                    rx={3}
-                    fill="#F1F2F4"
-                  />
-                  <text
-                    x={x + width - 42}
-                    y={y + 20}
-                    fontSize={9}
-                    fontWeight={700}
-                    textAnchor="middle"
-                    fill="#44546F"
-                  >
-                    {NODE_TYPE_SHORT[node.nodeType]}
-                  </text>
+                  <g clipPath={`url(#${clipId})`}>
+                    <text
+                      x={x + 14}
+                      y={y + 23}
+                      fontSize={lotFontSize}
+                      fontWeight={700}
+                      fontFamily="SFMono-Regular, Consolas, Menlo, monospace"
+                      fill="#172B4D"
+                    >
+                      {node.lotId}
+                    </text>
+                    <rect
+                      x={x + width - 72}
+                      y={y + 10}
+                      width={58}
+                      height={17}
+                      rx={3}
+                      fill="#F1F2F4"
+                    />
+                    <text
+                      x={x + width - 43}
+                      y={y + 22}
+                      fontSize={8.5}
+                      fontWeight={700}
+                      textAnchor="middle"
+                      fill="#44546F"
+                    >
+                      {NODE_TYPE_SHORT[node.nodeType]}
+                    </text>
 
-                  <text x={x + 12} y={y + 42} fontSize={11.5} fontWeight={600} fill="#172B4D">
-                    {titleText}
-                  </text>
-                  <text x={x + 12} y={y + 58} fontSize={10.5} fill="#626F86">
-                    {node.affectedUnits.toLocaleString('en-US')} {node.unitLabel}
-                  </text>
+                    <text x={x + 14} y={y + 46} fontSize={11.5} fontWeight={600} fill="#172B4D">
+                      {titleText}
+                    </text>
+                    <text x={x + 14} y={y + 63} fontSize={10.5} fill="#626F86">
+                      {node.affectedUnits.toLocaleString('en-US')} {node.unitLabel}
+                    </text>
 
-                  <rect
-                    x={x + 12}
-                    y={y + 70}
-                    width={96}
-                    height={20}
-                    rx={3}
-                    fill={statusMeta.fill}
-                    stroke={statusMeta.stroke}
-                    strokeWidth={0.8}
-                  />
-                  <text
-                    x={x + 60}
-                    y={y + 83}
-                    fontSize={9.5}
-                    fontWeight={700}
-                    textAnchor="middle"
-                    fill={statusMeta.text}
-                  >
-                    {statusMeta.label}
-                  </text>
+                    <rect
+                      x={x + 14}
+                      y={y + 76}
+                      width={96}
+                      height={21}
+                      rx={3}
+                      fill={statusMeta.fill}
+                      stroke={statusMeta.stroke}
+                      strokeWidth={0.8}
+                    />
+                    <text
+                      x={x + 62}
+                      y={y + 90}
+                      fontSize={9.5}
+                      fontWeight={700}
+                      textAnchor="middle"
+                      fill={statusMeta.text}
+                    >
+                      {statusMeta.label}
+                    </text>
 
-                  <text
-                    x={x + width - 12}
-                    y={y + 83}
-                    fontSize={10.5}
-                    fontWeight={700}
-                    fontFamily="SFMono-Regular, Consolas, Menlo, monospace"
-                    textAnchor="end"
-                    fill="#0C66E4"
-                  >
-                    {node.jiraIssueKey}
-                  </text>
+                    <text
+                      x={x + width - 14}
+                      y={y + 90}
+                      fontSize={10.5}
+                      fontWeight={700}
+                      fontFamily="SFMono-Regular, Consolas, Menlo, monospace"
+                      textAnchor="end"
+                      fill="#0C66E4"
+                    >
+                      {node.jiraIssueKey}
+                    </text>
+                  </g>
                 </g>
               );
             })}

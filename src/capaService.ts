@@ -1168,6 +1168,16 @@ export async function createCapaActionPlanService(params: {
   };
 }
 
+function scoreConfluenceSpace(s: ConfluenceSpaceSummary): number {
+  const key = s.key.toUpperCase();
+  if (key === 'QMS') return 0;
+  if (/qms|gmp|pharma|regulatory/i.test(s.name)) return 1;
+  if (key === 'CAPA' || key === 'QA') return 2;
+  if (s.type === 'global' && key !== 'EO') return 3;
+  if (s.type === 'global') return 4;
+  return 5;
+}
+
 export async function listConfluenceSpacesService(): Promise<{
   confluenceReady: boolean;
   spaces: ConfluenceSpaceSummary[];
@@ -1176,7 +1186,7 @@ export async function listConfluenceSpacesService(): Promise<{
   try {
     const res = await api
       .asUser()
-      .requestConfluence(route`/wiki/api/v2/spaces?limit=25`, {
+      .requestConfluence(route`/wiki/api/v2/spaces?type=global&limit=50`, {
         headers: { Accept: 'application/json' }
       });
 
@@ -1190,12 +1200,14 @@ export async function listConfluenceSpacesService(): Promise<{
     }
 
     const data = (await res.json()) as ConfluenceSpacesV2Response;
-    const spaces: ConfluenceSpaceSummary[] = (data.results ?? []).map((s) => ({
-      id: String(s.id),
-      key: s.key,
-      name: s.name,
-      type: s.type ?? 'global'
-    }));
+    const spaces: ConfluenceSpaceSummary[] = (data.results ?? [])
+      .map((s) => ({
+        id: String(s.id),
+        key: s.key,
+        name: s.name,
+        type: s.type ?? 'global'
+      }))
+      .sort((a, b) => scoreConfluenceSpace(a) - scoreConfluenceSpace(b));
 
     return {
       confluenceReady: true,
@@ -1249,6 +1261,8 @@ export async function generateFdaRecallDossierService(params: {
     (requestedSpaceKey
       ? spaceProbe.spaces.find((s) => s.key.toUpperCase() === requestedSpaceKey)
       : undefined) ??
+    spaceProbe.spaces.find((s) => s.key.toUpperCase() === 'QMS') ??
+    spaceProbe.spaces.find((s) => /qms|gmp|pharma|regulatory/i.test(s.name)) ??
     spaceProbe.spaces.find(
       (s) => s.type === 'global' && (s.key.toUpperCase() === 'CAPA' || s.key.toUpperCase() === 'QA')
     ) ??

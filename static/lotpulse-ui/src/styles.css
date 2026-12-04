@@ -999,8 +999,34 @@ body {
 }
 
 .lp-code-block--short {
-  max-height: 210px;
+  max-height: 170px;
   overflow-y: auto;
+}
+
+.lp-mcp-table th:first-child,
+.lp-mcp-table td:first-child,
+.lp-mcp-table th:nth-child(2),
+.lp-mcp-table td:nth-child(2) {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.lp-mcp-key-cell {
+  white-space: nowrap;
+  min-width: 256px;
+}
+
+.lp-mcp-tool-key {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 4px;
+  background: var(--lp-surface-subtle);
+  border: 1px solid var(--lp-border);
+  font-family: var(--lp-font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--lp-text);
+  white-space: nowrap;
 }
 
 .lp-mcp-admin-note {

@@ -230,7 +230,7 @@ export function McpSkillTab({ siteUrl, projectKey, onNotify }: McpSkillTabProps)
         </div>
 
         <div className="lp-table-wrap">
-          <table className="lp-table">
+          <table className="lp-table lp-mcp-table">
             <thead>
               <tr>
                 <th>MCP Tool Key</th>
@@ -242,8 +242,8 @@ export function McpSkillTab({ siteUrl, projectKey, onNotify }: McpSkillTabProps)
             <tbody>
               {MCP_TOOLS.map((tool) => (
                 <tr key={tool.key}>
-                  <td>
-                    <code className="lp-mono">{tool.key}</code>
+                  <td className="lp-mcp-key-cell">
+                    <code className="lp-mcp-tool-key">{tool.key}</code>
                   </td>
                   <td>
                     <span className={tool.badgeClass}>{tool.verb}</span>
